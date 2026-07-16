@@ -67,6 +67,14 @@ function formatDate(d: string) {
     return new Date(d + 'T00:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
+// Fecha de hoy en horario LOCAL como YYYY-MM-DD.
+// No usar toISOString(): devuelve UTC y a la noche (AR = UTC-3) adelanta el día,
+// corriendo cargas de fin de mes al mes siguiente.
+function todayLocal() {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 // ==================== MAIN COMPONENT ====================
 
 interface Props {
@@ -173,7 +181,7 @@ export default function IngresosEgresosClient({
         const description = formData.get('description') as string
         const amount = Number(formData.get('amount'))
         const category = formData.get('category') as string
-        const dateStr = (formData.get('date') as string) || new Date().toISOString().split('T')[0]
+        const dateStr = (formData.get('date') as string) || todayLocal()
         const cardId = (formData.get('card_id') as string) || null
 
         let optimisticRows: TxRow[]
@@ -1127,7 +1135,7 @@ function TxForm({ onSubmit, isPending, onCancel, cards, defaults, onTypeChange, 
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="tx-date">Fecha</Label>
-                        <Input id="tx-date" name="date" type="date" required defaultValue={defaults?.transaction_date ?? new Date().toISOString().split('T')[0]} className="dark:[color-scheme:dark]" />
+                        <Input id="tx-date" name="date" type="date" required defaultValue={defaults?.transaction_date ?? todayLocal()} className="dark:[color-scheme:dark]" />
                     </div>
                 </div>
 

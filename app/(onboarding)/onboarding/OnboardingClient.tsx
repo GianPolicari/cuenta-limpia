@@ -43,7 +43,11 @@ export default function OnboardingClient({ expenseCategories, incomeCategories }
     const [txDescription, setTxDescription] = useState('')
     const [txAmount, setTxAmount] = useState('')
     const [txCategory, setTxCategory] = useState('')
-    const [txDate, setTxDate] = useState(new Date().toISOString().split('T')[0])
+    // Fecha local (no toISOString: en UTC-3 a la noche adelanta al día/mes siguiente)
+    const [txDate, setTxDate] = useState(() => {
+        const d = new Date()
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    })
 
     const activeCategories = txType === 'income' ? incomeCategories : expenseCategories
 
