@@ -2,7 +2,7 @@ import { createClient } from '@/utils/supabase/server'
 import { signOut } from '@/app/login/actions'
 import {
     getCards, getCategories, getBudgets, seedDefaultCategories,
-    getRecurringTransactions, getAlertPreferences, getAlertOverrides,
+    getRecurringTransactions,
 } from './actions'
 import SettingsClient from './SettingsClient'
 
@@ -25,14 +25,12 @@ export default async function ConfiguracionPage() {
 
     await seedDefaultCategories()
 
-    const [cardsRes, categoriesRes, budgetsRes, recurringRes, alertPrefsRes, alertOverridesRes] =
+    const [cardsRes, categoriesRes, budgetsRes, recurringRes] =
         await Promise.all([
             getCards(),
             getCategories(),
             getBudgets(),
             getRecurringTransactions(),
-            getAlertPreferences(),
-            getAlertOverrides(),
         ])
 
     return (
@@ -46,8 +44,6 @@ export default async function ConfiguracionPage() {
             initialRecurring={
                 (recurringRes.data ?? []) as unknown as Parameters<typeof SettingsClient>[0]['initialRecurring']
             }
-            initialAlertPrefs={alertPrefsRes.data ?? null}
-            initialAlertOverrides={alertOverridesRes.data ?? []}
             isDev={process.env.NODE_ENV === 'development'}
         />
     )
