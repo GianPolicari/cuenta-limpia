@@ -2,6 +2,7 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { BRAND_PRIMARY_HEX } from '@/lib/theme'
 
 // ==================== CARDS ====================
 
@@ -19,7 +20,8 @@ export async function addCard(formData: FormData) {
 
     const name = formData.get('name') as string
     const card_type = formData.get('card_type') as string
-    const color = formData.get('color') as string | null
+    // `cards.color` es NOT NULL sin default: si el form no manda color, cae al de marca.
+    const color = (formData.get('color') as string) || BRAND_PRIMARY_HEX
 
     if (!name || !card_type) return { error: 'Nombre y tipo son obligatorios.' }
 
@@ -36,7 +38,7 @@ export async function updateCard(id: string, formData: FormData) {
 
     const name = formData.get('name') as string
     const card_type = formData.get('card_type') as string
-    const color = formData.get('color') as string | null
+    const color = (formData.get('color') as string) || BRAND_PRIMARY_HEX
 
     const { error } = await supabase.from('cards').update({ name, card_type, color }).eq('id', id)
     if (error) return { error: error.message }

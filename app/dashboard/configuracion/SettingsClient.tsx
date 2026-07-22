@@ -38,7 +38,7 @@ import {
 // ==================== TYPES ====================
 
 type CardRow = { id: string; name: string; card_type: string; color: string | null }
-type CategoryRow = { id: string; name: string; type: string }
+type CategoryRow = { id: string; name: string; type: string | null }
 type BudgetRow = { id: string; category_name: string; monthly_amount: number }
 type RecurringRow = {
     id: string
@@ -65,7 +65,7 @@ interface SettingsClientProps {
     isDev?: boolean
 }
 
-const CARD_TYPES = ['CrÃ©dito', 'DÃ©bito']
+const CARD_TYPES = ['Crédito', 'Débito']
 
 export default function SettingsClient({
     email,
@@ -85,11 +85,11 @@ export default function SettingsClient({
         startResetTransition(async () => {
             const result = await resetDevDatabase()
             if (result.error) {
-                toast.error(`âŒ ${result.error}`)
+                toast.error(`❌ ${result.error}`)
                 return
             }
             setResetOpen(false)
-            toast.success('âœ… Base de datos reseteada')
+            toast.success('✅ Base de datos reseteada')
         })
     }
 
@@ -98,10 +98,10 @@ export default function SettingsClient({
             {/* Header */}
             <div className="mb-8">
                 <h1 className="text-2xl font-bold tracking-tight text-foreground lg:text-3xl">
-                    ConfiguraciÃ³n
+                    Configuración
                 </h1>
                 <p className="mt-1 text-sm text-muted-foreground">
-                    Tu perfil, tus tarjetas y tus categorÃ­as
+                    Tu perfil, tus tarjetas y tus categorías
                 </p>
             </div>
 
@@ -115,7 +115,7 @@ export default function SettingsClient({
                         <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
                                 <Mail className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                                <p className="truncate text-sm font-medium text-foreground">{email || 'â€”'}</p>
+                                <p className="truncate text-sm font-medium text-foreground">{email || '—'}</p>
                             </div>
                             {createdAt && (
                                 <div className="mt-0.5 flex items-center gap-2">
@@ -133,8 +133,8 @@ export default function SettingsClient({
                                 <Shield className="h-5 w-5 text-expense" aria-hidden="true" />
                             </div>
                             <div>
-                                <p className="text-sm font-medium text-foreground">SesiÃ³n</p>
-                                <p className="text-xs text-muted-foreground">CerrÃ¡ tu sesiÃ³n actual</p>
+                                <p className="text-sm font-medium text-foreground">Sesión</p>
+                                <p className="text-xs text-muted-foreground">Cerrá tu sesión actual</p>
                             </div>
                         </div>
                         <form action={signOut}>
@@ -156,7 +156,7 @@ export default function SettingsClient({
                     </TabsTrigger>
                     <TabsTrigger value="categorias" className="gap-2">
                         <Tag className="h-4 w-4" aria-hidden="true" />
-                        CategorÃ­as
+                        Categorías
                     </TabsTrigger>
                     <TabsTrigger value="recurrentes" className="gap-2">
                         <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -178,7 +178,7 @@ export default function SettingsClient({
                 </TabsContent>
             </Tabs>
 
-            {/* Dev Zone â€” solo visible en NODE_ENV=development */}
+            {/* Dev Zone — solo visible en NODE_ENV=development */}
             {isDev && (
                 <section className="mt-12 rounded-xl border border-expense/20 bg-expense-subtle p-6">
                     <h2 className="mb-1 text-base font-semibold text-expense">Zona de desarrollo</h2>
@@ -197,9 +197,9 @@ export default function SettingsClient({
                     <Dialog open={resetOpen} onOpenChange={setResetOpen}>
                         <DialogContent className="sm:max-w-sm">
                             <DialogHeader>
-                                <DialogTitle>Â¿EstÃ¡s seguro?</DialogTitle>
+                                <DialogTitle>¿Estás seguro?</DialogTitle>
                                 <DialogDescription>
-                                    Esto eliminarÃ¡ todas tus transacciones, tarjetas, metas, presupuestos y configuraciones. Esta acciÃ³n no se puede deshacer.
+                                    Esto eliminará todas tus transacciones, tarjetas, metas, presupuestos y configuraciones. Esta acción no se puede deshacer.
                                 </DialogDescription>
                             </DialogHeader>
                             <DialogFooter className="pt-2">
@@ -241,12 +241,12 @@ function TarjetasTab({ initialCards }: { initialCards: CardRow[] }) {
             const result = await addCard(formData)
             if (result.error) {
                 setError(result.error)
-                toast.error("âš  No pudimos agregar la tarjeta. ProbÃ¡ de nuevo.", { description: result.error })
+                toast.error("⚠ No pudimos agregar la tarjeta. Probá de nuevo.", { description: result.error })
                 return
             }
             setError(null)
             setAddOpen(false)
-            toast.success("âœ… Tarjeta agregada")
+            toast.success("✅ Tarjeta agregada")
             router.refresh()
         })
     }
@@ -257,12 +257,12 @@ function TarjetasTab({ initialCards }: { initialCards: CardRow[] }) {
             const result = await updateCard(editCard.id, formData)
             if (result.error) {
                 setError(result.error)
-                toast.error("âš  No pudimos guardar los cambios. ProbÃ¡ de nuevo.", { description: result.error })
+                toast.error("⚠ No pudimos guardar los cambios. Probá de nuevo.", { description: result.error })
                 return
             }
             setError(null)
             setEditCard(null)
-            toast.success("âœ… Tarjeta actualizada")
+            toast.success("✅ Tarjeta actualizada")
             router.refresh()
         })
     }
@@ -271,11 +271,11 @@ function TarjetasTab({ initialCards }: { initialCards: CardRow[] }) {
         startTransition(async () => {
             const result = await deleteCard(id)
             if (result?.error) {
-                toast.error("âš  No pudimos eliminar la tarjeta. ProbÃ¡ de nuevo.", { description: result.error })
+                toast.error("⚠ No pudimos eliminar la tarjeta. Probá de nuevo.", { description: result.error })
                 return
             }
             setDeleteTarget(null)
-            toast.success("âœ… Tarjeta eliminada")
+            toast.success("✅ Tarjeta eliminada")
             router.refresh()
         })
     }
@@ -293,7 +293,7 @@ function TarjetasTab({ initialCards }: { initialCards: CardRow[] }) {
                     <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
                         <DialogHeader>
                             <DialogTitle>Nueva tarjeta</DialogTitle>
-                            <DialogDescription>AgregÃ¡ una tarjeta de crÃ©dito o dÃ©bito.</DialogDescription>
+                            <DialogDescription>Agregá una tarjeta de crédito o débito.</DialogDescription>
                         </DialogHeader>
                         {error && <div className="rounded-lg border border-expense/20 bg-expense-subtle p-3 text-center text-sm text-expense">{error}</div>}
                         <CardForm onSubmit={handleAdd} isPending={isPending} onCancel={() => setAddOpen(false)} />
@@ -306,7 +306,7 @@ function TarjetasTab({ initialCards }: { initialCards: CardRow[] }) {
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>Editar tarjeta</DialogTitle>
-                        <DialogDescription>ModificÃ¡ los datos de la tarjeta.</DialogDescription>
+                        <DialogDescription>Modificá los datos de la tarjeta.</DialogDescription>
                     </DialogHeader>
                     {error && <div className="rounded-lg border border-expense/20 bg-expense-subtle p-3 text-center text-sm text-expense">{error}</div>}
                     {editCard && <CardForm onSubmit={handleEdit} isPending={isPending} onCancel={() => setEditCard(null)} defaults={editCard} />}
@@ -317,8 +317,8 @@ function TarjetasTab({ initialCards }: { initialCards: CardRow[] }) {
             <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-sm">
                     <DialogHeader>
-                        <DialogTitle>Â¿Eliminar esta tarjeta?</DialogTitle>
-                        <DialogDescription>Esta acciÃ³n no se puede deshacer.</DialogDescription>
+                        <DialogTitle>¿Eliminar esta tarjeta?</DialogTitle>
+                        <DialogDescription>Esta acción no se puede deshacer.</DialogDescription>
                     </DialogHeader>
                     <DialogFooter className="pt-2">
                         <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>Cancelar</Button>
@@ -334,7 +334,7 @@ function TarjetasTab({ initialCards }: { initialCards: CardRow[] }) {
                 <EmptyState
                     icon={CreditCard}
                     title="Sin tarjetas"
-                    description="AgregÃ¡ tu primera tarjeta para empezar a organizar tus gastos."
+                    description="Agregá tu primera tarjeta para empezar a organizar tus gastos."
                 />
             ) : (
                 <Card>
@@ -361,7 +361,7 @@ function TarjetasTab({ initialCards }: { initialCards: CardRow[] }) {
                                             </div>
                                         </TableCell>
                                         <TableCell>
-                                            <Badge variant={c.card_type === 'CrÃ©dito' ? 'info' : 'neutral'}>
+                                            <Badge variant={c.card_type === 'Crédito' ? 'info' : 'neutral'}>
                                                 {c.card_type}
                                             </Badge>
                                         </TableCell>
@@ -406,7 +406,7 @@ function CardForm({ onSubmit, isPending, onCancel, defaults }: {
                 <div className="space-y-2">
                     <Label htmlFor="card-type">Tipo</Label>
                     <Select value={cardType} onValueChange={setCardType}>
-                        <SelectTrigger id="card-type"><SelectValue placeholder="SeleccionÃ¡" /></SelectTrigger>
+                        <SelectTrigger id="card-type"><SelectValue placeholder="Seleccioná" /></SelectTrigger>
                         <SelectContent>
                             {CARD_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
                         </SelectContent>
@@ -436,7 +436,7 @@ function CardForm({ onSubmit, isPending, onCancel, defaults }: {
     )
 }
 
-// ==================== TAB: CATEGORÃAS ====================
+// ==================== TAB: CATEGORÍAS ====================
 
 function CategoriasTab({
     initialCategories,
@@ -467,9 +467,9 @@ function CategoriasTab({
             const result = await upsertBudget(categoryName, amount)
             if (result.error) {
                 setBudgets(prevBudgets)
-                toast.error("âš  No pudimos guardar el presupuesto. ProbÃ¡ de nuevo.", { description: result.error })
+                toast.error("⚠ No pudimos guardar el presupuesto. Probá de nuevo.", { description: result.error })
             } else {
-                toast.success("âœ… Presupuesto guardado")
+                toast.success("✅ Presupuesto guardado")
                 router.refresh()
             }
         })
@@ -482,7 +482,7 @@ function CategoriasTab({
             const result = await deleteBudget(categoryName)
             if (result.error) {
                 setBudgets(prevBudgets)
-                toast.error("âš  No pudimos eliminar el presupuesto. ProbÃ¡ de nuevo.", { description: result.error })
+                toast.error("⚠ No pudimos eliminar el presupuesto. Probá de nuevo.", { description: result.error })
             } else {
                 router.refresh()
             }
@@ -494,11 +494,11 @@ function CategoriasTab({
             const result = await addCategory(formData)
             if (result.error) {
                 setError(result.error)
-                toast.error("âš  No pudimos crear la categorÃ­a. ProbÃ¡ de nuevo.", { description: result.error })
+                toast.error("⚠ No pudimos crear la categoría. Probá de nuevo.", { description: result.error })
                 return
             }
             setError(null); setAddOpen(false);
-            toast.success("âœ… CategorÃ­a creada");
+            toast.success("✅ Categoría creada");
             router.refresh()
         })
     }
@@ -509,11 +509,11 @@ function CategoriasTab({
             const result = await updateCategory(editCat.id, formData)
             if (result.error) {
                 setError(result.error)
-                toast.error("âš  No pudimos guardar los cambios. ProbÃ¡ de nuevo.", { description: result.error })
+                toast.error("⚠ No pudimos guardar los cambios. Probá de nuevo.", { description: result.error })
                 return
             }
             setError(null); setEditCat(null);
-            toast.success("âœ… CategorÃ­a actualizada")
+            toast.success("✅ Categoría actualizada")
             router.refresh()
         })
     }
@@ -522,11 +522,11 @@ function CategoriasTab({
         startTransition(async () => {
             const result = await deleteCategory(id)
             if (result?.error) {
-                toast.error("âš  No pudimos eliminar la categorÃ­a. ProbÃ¡ de nuevo.", { description: result.error })
+                toast.error("⚠ No pudimos eliminar la categoría. Probá de nuevo.", { description: result.error })
                 return
             }
             setDeleteTarget(null)
-            toast.success("âœ… CategorÃ­a eliminada")
+            toast.success("✅ Categoría eliminada")
             router.refresh()
         })
     }
@@ -534,17 +534,17 @@ function CategoriasTab({
     return (
         <div className="space-y-4">
             <div className="flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">Tus categorÃ­as para gastos e ingresos</p>
+                <p className="text-sm text-muted-foreground">Tus categorías para gastos e ingresos</p>
                 <Dialog open={addOpen} onOpenChange={setAddOpen}>
                     <DialogTrigger asChild>
                         <Button className="cl-press gap-2">
-                            <Plus className="h-4 w-4" aria-hidden="true" /> Agregar categorÃ­a
+                            <Plus className="h-4 w-4" aria-hidden="true" /> Agregar categoría
                         </Button>
                     </DialogTrigger>
                     <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
                         <DialogHeader>
-                            <DialogTitle>Nueva categorÃ­a</DialogTitle>
-                            <DialogDescription>CreÃ¡ una categorÃ­a para organizar tus operaciones.</DialogDescription>
+                            <DialogTitle>Nueva categoría</DialogTitle>
+                            <DialogDescription>Creá una categoría para organizar tus operaciones.</DialogDescription>
                         </DialogHeader>
                         {error && <div className="rounded-lg border border-expense/20 bg-expense-subtle p-3 text-center text-sm text-expense">{error}</div>}
                         <CategoryForm onSubmit={handleAdd} isPending={isPending} onCancel={() => setAddOpen(false)} />
@@ -556,8 +556,8 @@ function CategoriasTab({
             <Dialog open={!!editCat} onOpenChange={(o) => !o && setEditCat(null)}>
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle>Editar categorÃ­a</DialogTitle>
-                        <DialogDescription>ModificÃ¡ el nombre y el tipo de la categorÃ­a.</DialogDescription>
+                        <DialogTitle>Editar categoría</DialogTitle>
+                        <DialogDescription>Modificá el nombre y el tipo de la categoría.</DialogDescription>
                     </DialogHeader>
                     {editCat && <CategoryForm onSubmit={handleEdit} isPending={isPending} onCancel={() => setEditCat(null)} defaults={editCat} />}
                 </DialogContent>
@@ -567,8 +567,8 @@ function CategoriasTab({
             <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-sm">
                     <DialogHeader>
-                        <DialogTitle>Â¿Eliminar esta categorÃ­a?</DialogTitle>
-                        <DialogDescription>Esta acciÃ³n no se puede deshacer.</DialogDescription>
+                        <DialogTitle>¿Eliminar esta categoría?</DialogTitle>
+                        <DialogDescription>Esta acción no se puede deshacer.</DialogDescription>
                     </DialogHeader>
                     <DialogFooter className="pt-2">
                         <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>Cancelar</Button>
@@ -582,11 +582,11 @@ function CategoriasTab({
             {initialCategories.length === 0 ? (
                 <EmptyState
                     icon={Tag}
-                    title="Sin categorÃ­as"
-                    description="AgregÃ¡ categorÃ­as para organizar tus gastos e ingresos."
+                    title="Sin categorías"
+                    description="Agregá categorías para organizar tus gastos e ingresos."
                     action={
                         <Button className="gap-2" onClick={() => setAddOpen(true)}>
-                            <Plus className="h-4 w-4" aria-hidden="true" /> Agregar categorÃ­a
+                            <Plus className="h-4 w-4" aria-hidden="true" /> Agregar categoría
                         </Button>
                     }
                 />
@@ -801,12 +801,12 @@ function RecurrentesTab({
             if (result.error) {
                 setRecurring(prevRecurring)
                 setError(result.error)
-                toast.error('âš  No pudimos agregar la recurrente. ProbÃ¡ de nuevo.', { description: result.error })
+                toast.error('⚠ No pudimos agregar la recurrente. Probá de nuevo.', { description: result.error })
                 setAddOpen(true)
                 return
             }
             setError(null)
-            toast.success('âœ… Recurrente agregada')
+            toast.success('✅ Recurrente agregada')
             router.refresh()
         })
     }
@@ -835,12 +835,12 @@ function RecurrentesTab({
             if (result.error) {
                 setRecurring(prevRecurring)
                 setError(result.error)
-                toast.error('âš  No pudimos guardar los cambios. ProbÃ¡ de nuevo.', { description: result.error })
+                toast.error('⚠ No pudimos guardar los cambios. Probá de nuevo.', { description: result.error })
                 setEditRec(editRec)
                 return
             }
             setError(null)
-            toast.success('âœ… Recurrente actualizada')
+            toast.success('✅ Recurrente actualizada')
             router.refresh()
         })
     }
@@ -853,10 +853,10 @@ function RecurrentesTab({
             const result = await deleteRecurring(id)
             if (result?.error) {
                 setRecurring(prevRecurring)
-                toast.error('âš  No pudimos eliminar la recurrente. ProbÃ¡ de nuevo.', { description: result.error })
+                toast.error('⚠ No pudimos eliminar la recurrente. Probá de nuevo.', { description: result.error })
                 return
             }
-            toast.success('âœ… Recurrente eliminada')
+            toast.success('✅ Recurrente eliminada')
             router.refresh()
         })
     }
@@ -875,7 +875,7 @@ function RecurrentesTab({
                         <DialogHeader>
                             <DialogTitle>Nueva recurrente</DialogTitle>
                             <DialogDescription>
-                                AgregÃ¡ un gasto o ingreso fijo para no olvidarte de registrarlo cada mes.
+                                Agregá un gasto o ingreso fijo para no olvidarte de registrarlo cada mes.
                             </DialogDescription>
                         </DialogHeader>
                         {error && (
@@ -898,7 +898,7 @@ function RecurrentesTab({
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>Editar recurrente</DialogTitle>
-                        <DialogDescription>ModificÃ¡ los datos de la operaciÃ³n recurrente.</DialogDescription>
+                        <DialogDescription>Modificá los datos de la operación recurrente.</DialogDescription>
                     </DialogHeader>
                     {error && (
                         <div className="rounded-lg border border-expense/20 bg-expense-subtle p-3 text-center text-sm text-expense">
@@ -921,8 +921,8 @@ function RecurrentesTab({
             <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-sm">
                     <DialogHeader>
-                        <DialogTitle>Â¿Eliminar esta recurrente?</DialogTitle>
-                        <DialogDescription>Esta acciÃ³n no se puede deshacer.</DialogDescription>
+                        <DialogTitle>¿Eliminar esta recurrente?</DialogTitle>
+                        <DialogDescription>Esta acción no se puede deshacer.</DialogDescription>
                     </DialogHeader>
                     <DialogFooter className="pt-2">
                         <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>
@@ -944,8 +944,8 @@ function RecurrentesTab({
             {recurring.length === 0 ? (
                 <EmptyState
                     icon={RefreshCw}
-                    title="Sin recurrentes todavÃ­a"
-                    description="AgregÃ¡ tus gastos e ingresos fijos para no olvidarte de registrarlos."
+                    title="Sin recurrentes todavía"
+                    description="Agregá tus gastos e ingresos fijos para no olvidarte de registrarlos."
                     action={
                         <Button className="gap-2" onClick={() => setAddOpen(true)}>
                             <Plus className="h-4 w-4" /> Nueva recurrente
@@ -959,10 +959,10 @@ function RecurrentesTab({
                         <Table className="min-w-[640px]">
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead className="text-muted-foreground">DescripciÃ³n</TableHead>
+                                    <TableHead className="text-muted-foreground">Descripción</TableHead>
                                     <TableHead className="text-muted-foreground">Monto</TableHead>
                                     <TableHead className="text-muted-foreground">Tipo</TableHead>
-                                    <TableHead className="text-muted-foreground">DÃ­a</TableHead>
+                                    <TableHead className="text-muted-foreground">Día</TableHead>
                                     <TableHead className="text-muted-foreground">Estado</TableHead>
                                     <TableHead className="w-20 text-muted-foreground"><span className="sr-only">Acciones</span></TableHead>
                                 </TableRow>
@@ -1003,7 +1003,7 @@ function RecurrentesTab({
                                             </Badge>
                                         </TableCell>
                                         <TableCell>
-                                            <Badge variant="pending">DÃ­a {r.day_of_month}</Badge>
+                                            <Badge variant="pending">Día {r.day_of_month}</Badge>
                                         </TableCell>
                                         <TableCell>
                                             <Badge variant={r.is_active ? 'info' : 'neutral'}>
@@ -1073,7 +1073,7 @@ function RecurringForm({
             className="space-y-4"
         >
             <div className="space-y-2">
-                <Label htmlFor="rec-description">DescripciÃ³n</Label>
+                <Label htmlFor="rec-description">Descripción</Label>
                 <Input
                     id="rec-description"
                     name="description"
@@ -1098,7 +1098,7 @@ function RecurringForm({
                     />
                 </div>
                 <div className="space-y-2">
-                    <Label htmlFor="rec-day">DÃ­a del mes (1â€“28)</Label>
+                    <Label htmlFor="rec-day">Día del mes (1–28)</Label>
                     <Input
                         id="rec-day"
                         name="day_of_month"
@@ -1143,7 +1143,7 @@ function RecurringForm({
             </div>
 
             <div className="space-y-2">
-                <Label htmlFor="rec-category">CategorÃ­a (opcional)</Label>
+                <Label htmlFor="rec-category">Categoría (opcional)</Label>
                 <Input
                     id="rec-category"
                     name="category"
@@ -1178,7 +1178,7 @@ function RecurringForm({
                     onCheckedChange={setIsActive}
                 />
                 <Label htmlFor="rec-active" className="cursor-pointer text-sm">
-                    {isActive ? 'Activa â€” se va a sugerir cada mes' : 'Inactiva â€” no se va a sugerir'}
+                    {isActive ? 'Activa — se va a sugerir cada mes' : 'Inactiva — no se va a sugerir'}
                 </Label>
             </div>
 

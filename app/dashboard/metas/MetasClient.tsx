@@ -31,7 +31,7 @@ type GoalRow = {
     target_amount: number
     current_amount: number
     deadline: string | null
-    created_at: string
+    created_at: string | null
 }
 
 interface Props {

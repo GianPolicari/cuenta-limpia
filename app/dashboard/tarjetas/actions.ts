@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
+import { BRAND_PRIMARY_HEX } from '@/lib/theme'
 
 export async function createCard(formData: FormData) {
     const supabase = await createClient()
@@ -10,7 +11,8 @@ export async function createCard(formData: FormData) {
 
     const name = (formData.get('name') as string)?.trim()
     const card_type = (formData.get('card_type') as string)?.trim()
-    const color = ((formData.get('color') as string) || '').trim() || null
+    // `cards.color` es NOT NULL sin default: si el form no manda color, cae al de marca.
+    const color = ((formData.get('color') as string) || '').trim() || BRAND_PRIMARY_HEX
 
     if (!name || !card_type) {
         return { error: 'Completá el nombre y el tipo de tarjeta.' }
@@ -36,7 +38,7 @@ export async function updateCard(id: string, formData: FormData) {
 
     const name = (formData.get('name') as string)?.trim()
     const card_type = (formData.get('card_type') as string)?.trim()
-    const color = ((formData.get('color') as string) || '').trim() || null
+    const color = ((formData.get('color') as string) || '').trim() || BRAND_PRIMARY_HEX
 
     if (!name || !card_type) return { error: 'Completá el nombre y el tipo.' }
 
