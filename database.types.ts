@@ -217,6 +217,7 @@ export type Database = {
           cuota_actual: number | null
           description: string | null
           id: string
+          installment_group_id: string | null
           total_cuotas: number | null
           transaction_date: string
           transaction_type: string | null
@@ -230,6 +231,7 @@ export type Database = {
           cuota_actual?: number | null
           description?: string | null
           id?: string
+          installment_group_id?: string | null
           total_cuotas?: number | null
           transaction_date: string
           transaction_type?: string | null
@@ -243,6 +245,7 @@ export type Database = {
           cuota_actual?: number | null
           description?: string | null
           id?: string
+          installment_group_id?: string | null
           total_cuotas?: number | null
           transaction_date?: string
           transaction_type?: string | null

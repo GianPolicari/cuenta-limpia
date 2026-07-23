@@ -48,6 +48,8 @@ export async function addTransaction(formData: FormData) {
         const base = Math.round((amount / installmentsCount) * 100) / 100;
         const rowsToInsert = [];
         const [year, monthDigit, day] = transaction_date.split('-').map(Number);
+        // Vincula todas las cuotas del mismo plan para poder eliminarlas juntas
+        const installmentGroupId = crypto.randomUUID();
 
         for (let i = 0; i < installmentsCount; i++) {
             const dateObj = new Date(year, monthDigit - 1 + i, day);
@@ -70,6 +72,7 @@ export async function addTransaction(formData: FormData) {
                 card_id,
                 cuota_actual: i + 1,
                 total_cuotas: installmentsCount,
+                installment_group_id: installmentGroupId,
                 user_id: user.id,
             });
         }
@@ -124,6 +127,24 @@ export async function deleteTransaction(id: string) {
 
     const { error } = await supabase.from('transactions').delete().eq('id', id)
     if (error) return { error: 'Error al eliminar: ' + error.message }
+
+    revalidatePath('/dashboard/ingresos-egresos')
+    revalidatePath('/dashboard')
+    return { error: null }
+}
+
+// Elimina todas las cuotas de un mismo plan (mismo installment_group_id)
+export async function deleteInstallmentGroup(groupId: string) {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { error: 'No autenticado' }
+
+    const { error } = await supabase
+        .from('transactions')
+        .delete()
+        .eq('installment_group_id', groupId)
+        .eq('user_id', user.id)
+    if (error) return { error: 'Error al eliminar el plan: ' + error.message }
 
     revalidatePath('/dashboard/ingresos-egresos')
     revalidatePath('/dashboard')

@@ -26,10 +26,10 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from 'recharts'
-import { getTransactions, addTransaction, updateTransaction, deleteTransaction, getCategoriesByType } from './actions'
+import { getTransactions, addTransaction, updateTransaction, deleteTransaction, deleteInstallmentGroup, getCategoriesByType } from './actions'
 import { CsvImportDialog } from './CsvImportDialog'
 import { createCard } from '@/app/dashboard/tarjetas/actions'
-import { applyRecurring, applyAllPendingRecurring } from '@/app/dashboard/configuracion/actions'
+import { applyRecurring, applyAllPendingRecurring, getRecurringApplied } from '@/app/dashboard/configuracion/actions'
 
 // ==================== TYPES ====================
 
@@ -38,6 +38,7 @@ type TxRow = {
     category: string | null; transaction_type: string | null;
     transaction_date: string; card_id: string | null;
     cuota_actual: number | null; total_cuotas: number | null;
+    installment_group_id: string | null;
 }
 type CatRow = { id: string; name: string }
 type CardRow = { id: string; name: string; card_type: string; color: string | null }
@@ -146,15 +147,21 @@ export default function IngresosEgresosClient({
         }
     }, [])
 
-    // Refetch transactions when month/year changes
+    // Refetch transactions y recurrentes aplicadas cuando cambia el mes/año
     useEffect(() => {
         let cancelled = false
         async function fetch() {
             setIsLoadingTransactions(true)
-            const res = await getTransactions(Number(month), Number(year))
-            if (!cancelled && res.data) {
-                setTransactions(res.data)
-                setCurrentPage(1)
+            const [txRes, appliedRes] = await Promise.all([
+                getTransactions(Number(month), Number(year)),
+                getRecurringApplied(Number(month), Number(year)),
+            ])
+            if (!cancelled) {
+                if (txRes.data) {
+                    setTransactions(txRes.data)
+                    setCurrentPage(1)
+                }
+                if (appliedRes.data) setRecurringApplied(appliedRes.data)
             }
             if (!cancelled) setIsLoadingTransactions(false)
         }
@@ -208,6 +215,7 @@ export default function IngresosEgresosClient({
                     card_id: cardId,
                     cuota_actual: i + 1,
                     total_cuotas: installmentsCount,
+                    installment_group_id: null,
                 }
             })
         } else {
@@ -221,6 +229,7 @@ export default function IngresosEgresosClient({
                 card_id: cardId,
                 cuota_actual: null,
                 total_cuotas: null,
+                installment_group_id: null,
             }]
         }
 
@@ -293,6 +302,24 @@ export default function IngresosEgresosClient({
                 setTransactions(previousTransactions)
                 toast.error("⚠ No pudimos eliminar la operación. Probá de nuevo.")
             }
+        })
+    }
+
+    function handleDeleteGroup(groupId: string, totalCuotas: number | null) {
+        const previousTransactions = [...transactions]
+        setTransactions((prev: TxRow[]) => prev.filter((t: TxRow) => t.installment_group_id !== groupId))
+        setDeleteTx(null)
+
+        startTransition(async () => {
+            const result = await deleteInstallmentGroup(groupId)
+            if (result.error) {
+                setTransactions(previousTransactions)
+                toast.error("⚠ No pudimos eliminar el plan de cuotas. Probá de nuevo.")
+                return
+            }
+            toast.success(`✅ Plan de ${totalCuotas ?? ''} cuotas eliminado`)
+            const res = await getTransactions(Number(month), Number(year))
+            if (res.data) setTransactions(res.data)
         })
     }
 
@@ -593,16 +620,50 @@ export default function IngresosEgresosClient({
                     {/* Delete confirmation */}
                     <Dialog open={!!deleteTx} onOpenChange={o => !o && setDeleteTx(null)}>
                         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
-                            <DialogHeader>
-                                <DialogTitle>{deleteTx?.transaction_type === 'income' ? '¿Eliminar este ingreso?' : '¿Eliminar este gasto?'}</DialogTitle>
-                                <DialogDescription>Esta acción no se puede deshacer.</DialogDescription>
-                            </DialogHeader>
-                            <DialogFooter className="pt-2">
-                                <Button type="button" variant="outline" onClick={() => setDeleteTx(null)}>Cancelar</Button>
-                                <Button type="button" variant="destructive" disabled={isPending} onClick={() => deleteTx && handleDelete(deleteTx.id)}>
-                                    <Trash2 className="h-4 w-4" aria-hidden="true" /> Eliminar
-                                </Button>
-                            </DialogFooter>
+                            {deleteTx?.installment_group_id && (deleteTx?.total_cuotas ?? 0) > 1 ? (
+                                <>
+                                    <DialogHeader>
+                                        <DialogTitle>¿Eliminar el plan de cuotas?</DialogTitle>
+                                        <DialogDescription>
+                                            «{deleteTx.description ?? 'Este gasto'}» tiene {deleteTx.total_cuotas} cuotas vinculadas. Si eliminás el plan, se van a borrar <span className="font-semibold text-foreground">las {deleteTx.total_cuotas}</span>, sin importar el mes en el que estén. Esta acción no se puede deshacer.
+                                        </DialogDescription>
+                                    </DialogHeader>
+                                    <DialogFooter className="flex-col gap-2 pt-2 sm:flex-col">
+                                        <Button
+                                            type="button"
+                                            variant="destructive"
+                                            className="w-full"
+                                            disabled={isPending}
+                                            onClick={() => deleteTx.installment_group_id && handleDeleteGroup(deleteTx.installment_group_id, deleteTx.total_cuotas)}
+                                        >
+                                            <Trash2 className="h-4 w-4" aria-hidden="true" /> Eliminar las {deleteTx.total_cuotas} cuotas
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            className="w-full"
+                                            disabled={isPending}
+                                            onClick={() => handleDelete(deleteTx.id)}
+                                        >
+                                            Eliminar solo esta cuota ({deleteTx.cuota_actual} de {deleteTx.total_cuotas})
+                                        </Button>
+                                        <Button type="button" variant="ghost" className="w-full" onClick={() => setDeleteTx(null)}>Cancelar</Button>
+                                    </DialogFooter>
+                                </>
+                            ) : (
+                                <>
+                                    <DialogHeader>
+                                        <DialogTitle>{deleteTx?.transaction_type === 'income' ? '¿Eliminar este ingreso?' : '¿Eliminar este gasto?'}</DialogTitle>
+                                        <DialogDescription>Esta acción no se puede deshacer.</DialogDescription>
+                                    </DialogHeader>
+                                    <DialogFooter className="pt-2">
+                                        <Button type="button" variant="outline" onClick={() => setDeleteTx(null)}>Cancelar</Button>
+                                        <Button type="button" variant="destructive" disabled={isPending} onClick={() => deleteTx && handleDelete(deleteTx.id)}>
+                                            <Trash2 className="h-4 w-4" aria-hidden="true" /> Eliminar
+                                        </Button>
+                                    </DialogFooter>
+                                </>
+                            )}
                         </DialogContent>
                     </Dialog>
 
@@ -844,7 +905,9 @@ function RecurringBanner({
     const [loadingAll, setLoadingAll] = useState(false)
 
     const pending = recurring.filter(
-        r => r.is_active && !applied.some(a => a.recurring_id === r.id)
+        r => r.is_active && !applied.some(
+            a => a.recurring_id === r.id && a.applied_month === month && a.applied_year === year
+        )
     )
 
     if (pending.length === 0) return null
@@ -865,6 +928,7 @@ function RecurringBanner({
             card_id: r.card_id,
             cuota_actual: null,
             total_cuotas: null,
+            installment_group_id: null,
         }
         const optimisticApplied: RecurringAppliedRow = {
             id: `temp-applied-${r.id}`,
@@ -905,6 +969,7 @@ function RecurringBanner({
                 card_id: r.card_id,
                 cuota_actual: null,
                 total_cuotas: null,
+                installment_group_id: null,
             }
             const ap: RecurringAppliedRow = {
                 id: `temp-applied-${r.id}`,
