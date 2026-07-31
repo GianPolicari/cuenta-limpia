@@ -1,6 +1,5 @@
 'use client'
 
-import { useState, useEffect } from 'react'
 import {
     BarChart,
     Bar,
@@ -12,6 +11,10 @@ import {
 } from 'recharts'
 import { formatMoney } from '@/lib/format'
 import { INCOME_STRONG_HEX, EXPENSE_STRONG_HEX, BORDER_LIGHT_HEX } from '@/lib/theme'
+import { useChartTheme } from '@/lib/use-chart-theme'
+
+const CHART_VARS = ['--income-strong', '--expense-strong', '--border']
+const CHART_FALLBACKS = [INCOME_STRONG_HEX, EXPENSE_STRONG_HEX, BORDER_LIGHT_HEX]
 
 interface MonthlyData {
     month: string
@@ -44,30 +47,7 @@ function CustomTooltip({ active, payload, label, showUSD }: { active?: boolean; 
 }
 
 export default function MonthlyChart({ data, showUSD }: MonthlyChartProps) {
-    const [colors, setColors] = useState({ income: INCOME_STRONG_HEX, expense: EXPENSE_STRONG_HEX, border: BORDER_LIGHT_HEX })
-    const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
-
-    useEffect(() => {
-        const resolveColors = () => {
-            const style = getComputedStyle(document.documentElement)
-            setColors({
-                income: style.getPropertyValue('--income-strong').trim() || INCOME_STRONG_HEX,
-                expense: style.getPropertyValue('--expense-strong').trim() || EXPENSE_STRONG_HEX,
-                border: style.getPropertyValue('--border').trim() || BORDER_LIGHT_HEX,
-            })
-        }
-        resolveColors()
-        const observer = new MutationObserver(resolveColors)
-        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-        const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-        setPrefersReducedMotion(mq.matches)
-        const handler = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches)
-        mq.addEventListener('change', handler)
-        return () => {
-            observer.disconnect()
-            mq.removeEventListener('change', handler)
-        }
-    }, [])
+    const { colors: [incomeColor, expenseColor, borderColor], prefersReducedMotion } = useChartTheme(CHART_VARS, CHART_FALLBACKS)
 
     if (!data || data.length === 0) {
         return (
@@ -83,7 +63,7 @@ export default function MonthlyChart({ data, showUSD }: MonthlyChartProps) {
             <BarChart data={data} barGap={4}>
                 <CartesianGrid
                     strokeDasharray="3 3"
-                    stroke={colors.border}
+                    stroke={borderColor}
                     vertical={false}
                 />
                 <XAxis
@@ -103,14 +83,14 @@ export default function MonthlyChart({ data, showUSD }: MonthlyChartProps) {
                 <Tooltip content={<CustomTooltip showUSD={showUSD} />} cursor={{ fill: 'transparent' }} />
                 <Bar
                     dataKey="ingresos"
-                    fill={colors.income}
+                    fill={incomeColor}
                     radius={[6, 6, 0, 0]}
                     maxBarSize={40}
                     isAnimationActive={!prefersReducedMotion}
                 />
                 <Bar
                     dataKey="gastos"
-                    fill={colors.expense}
+                    fill={expenseColor}
                     radius={[6, 6, 0, 0]}
                     maxBarSize={40}
                     isAnimationActive={!prefersReducedMotion}

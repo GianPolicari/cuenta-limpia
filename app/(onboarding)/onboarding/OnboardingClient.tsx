@@ -96,6 +96,7 @@ export default function OnboardingClient({ expenseCategories, incomeCategories }
                 toast.error(`⚠ ${result.error}`)
                 return
             }
+            toast.success('✅ ¡Todo listo! Bienvenido a CuentaLimpia')
             router.push('/dashboard')
         })
     }

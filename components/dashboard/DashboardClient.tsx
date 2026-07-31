@@ -1,17 +1,30 @@
 'use client'
 
-import { useState, useEffect, useTransition } from 'react'
+import { useState, useEffect, useMemo, useRef, useTransition } from 'react'
+import Link from 'next/link'
+import dynamic from 'next/dynamic'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { DollarSign, TrendingDown, ArrowLeftRight, ArrowUpRight, ArrowDownRight } from 'lucide-react'
+import { DollarSign, ArrowLeftRight, ArrowUpRight, ArrowDownRight, Plus } from 'lucide-react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Button } from '@/components/ui/button'
 import { KpiCard } from '@/components/ui/kpi-card'
 import { Amount } from '@/components/ui/amount'
 import { Badge } from '@/components/ui/badge'
-import CategoryChart from '@/components/dashboard/CategoryChart'
-import MonthlyChart from '@/components/dashboard/MonthlyChart'
+import { Skeleton } from '@/components/ui/skeleton'
 import { formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { getTransactionsByYear } from '@/app/dashboard/actions'
+import { MONTHS_ES } from '@/lib/dates'
+
+// recharts pesa ~100KB+ gzip: cargarlo aparte para no bloquear la hidratación del dashboard
+const CategoryChart = dynamic(() => import('@/components/dashboard/CategoryChart'), {
+    ssr: false,
+    loading: () => <Skeleton className="h-72 w-full" />,
+})
+const MonthlyChart = dynamic(() => import('@/components/dashboard/MonthlyChart'), {
+    ssr: false,
+    loading: () => <Skeleton className="h-72 w-full" />,
+})
 
 type TxRow = {
     id: string
@@ -26,8 +39,6 @@ interface DashboardClientProps {
     initialYear: number
     transactions: TxRow[]
 }
-
-const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
 
 export default function DashboardClient({
     dolar,
@@ -66,30 +77,34 @@ export default function DashboardClient({
         }
     }, [liveMep])
 
+    // Descartar respuestas fuera de orden ante cambios rápidos de año
+    const yearFetchId = useRef(0)
     function handleYearChange(year: string) {
         setSelectedYear(year)
+        const fetchId = ++yearFetchId.current
         startTransition(async () => {
             const data = await getTransactionsByYear(Number(year))
-            setTransactions(data)
+            if (fetchId === yearFetchId.current) setTransactions(data)
         })
     }
 
     const isUsdMep = showUSD
     const mepPrice = liveMep > 0 ? liveMep : 1 // Safe fallback avoiding division by zero
 
-    // Filter transactions for the selected month and year
-    const filteredMonthTxs = transactions.filter(t => {
+    // Agregados memoizados: recorren todas las transacciones del año y alimentan
+    // los charts de recharts (identidad estable evita re-renders innecesarios)
+    const filteredMonthTxs = useMemo(() => transactions.filter(t => {
         if (!t.transaction_date) return false
         const yyyy = t.transaction_date.substring(0, 4)
         const mm = t.transaction_date.substring(5, 7)
         return yyyy === selectedYear && parseInt(mm, 10) === parseInt(selectedMonth, 10)
-    })
+    }), [transactions, selectedMonth, selectedYear])
 
-    const monthExpenses = filteredMonthTxs.filter(t => t.transaction_type === 'expense')
-    const monthIncomes = filteredMonthTxs.filter(t => t.transaction_type === 'income')
+    const monthExpenses = useMemo(() => filteredMonthTxs.filter(t => t.transaction_type === 'expense'), [filteredMonthTxs])
+    const monthIncomes = useMemo(() => filteredMonthTxs.filter(t => t.transaction_type === 'income'), [filteredMonthTxs])
 
-    const gastosMes = monthExpenses.reduce((sum, t) => sum + t.amount, 0)
-    const ingresosMes = monthIncomes.reduce((sum, t) => sum + t.amount, 0)
+    const gastosMes = useMemo(() => monthExpenses.reduce((sum, t) => sum + t.amount, 0), [monthExpenses])
+    const ingresosMes = useMemo(() => monthIncomes.reduce((sum, t) => sum + t.amount, 0), [monthIncomes])
     const monthExpensesCount = monthExpenses.length
     const balance = ingresosMes - gastosMes
 
@@ -100,42 +115,54 @@ export default function DashboardClient({
     const currency = isUsdMep ? 'USD' : 'ARS'
 
     // Category aggregation
-    const catMap = new Map<string, number>()
-    monthExpenses.forEach((t) => {
-        const cat = t.category ?? 'Sin categoría'
-        catMap.set(cat, (catMap.get(cat) ?? 0) + t.amount)
-    })
-    const categoryData = Array.from(catMap.entries()).map(([name, value]) => ({ name, value }))
+    const categoryData = useMemo(() => {
+        const catMap = new Map<string, number>()
+        monthExpenses.forEach((t) => {
+            const cat = t.category ?? 'Sin categoría'
+            catMap.set(cat, (catMap.get(cat) ?? 0) + t.amount)
+        })
+        return Array.from(catMap.entries()).map(([name, value]) => ({ name, value }))
+    }, [monthExpenses])
 
-    const convertedCategoryData = isUsdMep
+    const convertedCategoryData = useMemo(() => isUsdMep
         ? categoryData.map((d) => ({ ...d, value: d.value / mepPrice }))
-        : categoryData
+        : categoryData, [categoryData, isUsdMep, mepPrice])
 
     // Monthly aggregation (for all transactions to show evolution)
-    const monthlyMap = new Map<string, { gastos: number; ingresos: number }>()
-    const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
-    transactions.forEach((t) => {
-        if (!t.transaction_date) return
-        const yyyy = t.transaction_date.substring(0, 4)
-        const mm = parseInt(t.transaction_date.substring(5, 7), 10) - 1
-        const key = `${monthNames[mm]} ${yyyy.slice(2)}`
-        const entry = monthlyMap.get(key) ?? { gastos: 0, ingresos: 0 }
-        if (t.transaction_type === 'expense') { entry.gastos += t.amount } else { entry.ingresos += t.amount }
-        monthlyMap.set(key, entry)
-    })
-    const monthlyData = Array.from(monthlyMap.entries()).map(([month, vals]) => ({ month, ...vals }))
+    const monthlyData = useMemo(() => {
+        const monthlyMap = new Map<string, { gastos: number; ingresos: number }>()
+        const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+        transactions.forEach((t) => {
+            if (!t.transaction_date) return
+            const yyyy = t.transaction_date.substring(0, 4)
+            const mm = parseInt(t.transaction_date.substring(5, 7), 10) - 1
+            const key = `${monthNames[mm]} ${yyyy.slice(2)}`
+            const entry = monthlyMap.get(key) ?? { gastos: 0, ingresos: 0 }
+            if (t.transaction_type === 'expense') { entry.gastos += t.amount } else { entry.ingresos += t.amount }
+            monthlyMap.set(key, entry)
+        })
+        return Array.from(monthlyMap.entries()).map(([month, vals]) => ({ month, ...vals }))
+    }, [transactions])
 
-    const convertedMonthlyData = isUsdMep
+    const convertedMonthlyData = useMemo(() => isUsdMep
         ? monthlyData.map((d) => ({ ...d, gastos: d.gastos / mepPrice, ingresos: d.ingresos / mepPrice }))
-        : monthlyData
+        : monthlyData, [monthlyData, isUsdMep, mepPrice])
 
     return (
         <div className="min-h-screen p-6 lg:p-8">
             {/* Header with Dolar Blue + MEP Toggle */}
             <div className="cl-animate-enter mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-foreground lg:text-3xl">Dashboard</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">Resumen de tus finanzas personales</p>
+                <div className="flex items-center gap-4">
+                    <div>
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground lg:text-3xl">Dashboard</h1>
+                        <p className="mt-1 text-sm text-muted-foreground">Resumen de tus finanzas personales</p>
+                    </div>
+                    {/* Atajo a la acción más frecuente: abre el alta directamente en I&E */}
+                    <Button asChild className="cl-press gap-2 font-semibold">
+                        <Link href="/dashboard/ingresos-egresos?add=1">
+                            <Plus className="h-4 w-4" aria-hidden="true" /> Nueva operación
+                        </Link>
+                    </Button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4">
@@ -146,7 +173,7 @@ export default function DashboardClient({
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                {MONTHS.map((m, i) => (
+                                {MONTHS_ES.map((m, i) => (
                                     <SelectItem key={i} value={String(i + 1)}>
                                         {m}
                                     </SelectItem>
@@ -232,7 +259,7 @@ export default function DashboardClient({
                     {formatMoney(displayIngresos, currency)}
                 </KpiCard>
 
-                <KpiCard title="Gastos del mes" icon={TrendingDown} tone="expense" hint={`${monthExpensesCount} operaciones este mes`}>
+                <KpiCard title="Gastos del mes" icon={ArrowDownRight} tone="expense" hint={`${monthExpensesCount} operaciones este mes`}>
                     {formatMoney(displayGastos, currency)}
                 </KpiCard>
 
@@ -244,8 +271,8 @@ export default function DashboardClient({
                     />
                 </KpiCard>
 
-                <KpiCard title="Operaciones" icon={ArrowLeftRight} tone="info" hint={`registradas en ${selectedYear}`}>
-                    {transactions.length}
+                <KpiCard title="Operaciones" icon={ArrowLeftRight} tone="info" hint="registradas este mes">
+                    {filteredMonthTxs.length}
                 </KpiCard>
             </div>
 

@@ -179,11 +179,11 @@ export default function TarjetasClient({ initialCards, cuotas }: Props) {
                                         className="w-full"
                                     />
                                     {/* Botones flotantes sobre la card */}
-                                    <div className="absolute right-3 top-3 flex gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+                                    <div className="absolute right-3 top-3 flex gap-1 transition-opacity duration-150 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 group-focus-within:opacity-100">
                                         <Button
                                             variant="ghost"
                                             size="icon"
-                                            className="h-8 w-8 text-white hover:text-white"
+                                            className="h-11 w-11 text-on-gradient hover:text-on-gradient"
                                             style={{ background: 'rgba(255,255,255,0.15)', backdropFilter: 'blur(4px)' }}
                                             aria-label={`Editar tarjeta ${card.name}`}
                                             disabled={isPending}
@@ -194,7 +194,7 @@ export default function TarjetasClient({ initialCards, cuotas }: Props) {
                                         <Button
                                             variant="ghost"
                                             size="icon"
-                                            className="h-8 w-8 text-white hover:text-white"
+                                            className="h-11 w-11 text-on-gradient hover:text-on-gradient"
                                             style={{ background: 'rgba(255,255,255,0.15)', backdropFilter: 'blur(4px)' }}
                                             aria-label={`Eliminar tarjeta ${card.name}`}
                                             disabled={isPending}
@@ -363,7 +363,7 @@ function CardForm({ onSubmit, isPending, onCancel, defaults }: {
             </div>
             <div className="space-y-2">
                 <Label htmlFor="card-color">Color (opcional)</Label>
-                <Input id="card-color" name="color" type="color" defaultValue={defaults?.color ?? BRAND_PRIMARY_HEX} className="h-10 w-16 p-1" />
+                <Input id="card-color" name="color" type="color" defaultValue={defaults?.color ?? BRAND_PRIMARY_HEX} className="h-11 w-16 p-1" />
             </div>
             <DialogFooter className="pt-2">
                 <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button>

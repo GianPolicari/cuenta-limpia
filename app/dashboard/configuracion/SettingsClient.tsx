@@ -1,8 +1,7 @@
 'use client'
 
 import { useState, useEffect, useTransition } from 'react'
-import { BRAND_PRIMARY_HEX } from '@/lib/theme'
-import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -28,7 +27,6 @@ import {
 import { toast } from 'sonner'
 
 import {
-    addCard, updateCard, deleteCard,
     addCategory, updateCategory, deleteCategory,
     upsertBudget, deleteBudget,
     addRecurring, updateRecurring, deleteRecurring,
@@ -65,8 +63,6 @@ interface SettingsClientProps {
     isDev?: boolean
 }
 
-const CARD_TYPES = ['Crédito', 'Débito']
-
 export default function SettingsClient({
     email,
     createdAt,
@@ -85,7 +81,7 @@ export default function SettingsClient({
         startResetTransition(async () => {
             const result = await resetDevDatabase()
             if (result.error) {
-                toast.error(`❌ ${result.error}`)
+                toast.error(`⚠ ${result.error}`)
                 return
             }
             setResetOpen(false)
@@ -227,212 +223,34 @@ export default function SettingsClient({
 }
 
 // ==================== TAB: TARJETAS ====================
+// La gestión completa vive en /dashboard/tarjetas (grid visual con cuotas activas);
+// mantener un segundo CRUD acá duplicaba código y creaba dos lugares para editar lo mismo.
 
 function TarjetasTab({ initialCards }: { initialCards: CardRow[] }) {
-    const [addOpen, setAddOpen] = useState(false)
-    const [editCard, setEditCard] = useState<CardRow | null>(null)
-    const [deleteTarget, setDeleteTarget] = useState<CardRow | null>(null)
-    const [isPending, startTransition] = useTransition()
-    const [error, setError] = useState<string | null>(null)
-    const router = useRouter()
-
-    function handleAdd(formData: FormData) {
-        startTransition(async () => {
-            const result = await addCard(formData)
-            if (result.error) {
-                setError(result.error)
-                toast.error("⚠ No pudimos agregar la tarjeta. Probá de nuevo.", { description: result.error })
-                return
-            }
-            setError(null)
-            setAddOpen(false)
-            toast.success("✅ Tarjeta agregada")
-            router.refresh()
-        })
-    }
-
-    function handleEdit(formData: FormData) {
-        if (!editCard) return
-        startTransition(async () => {
-            const result = await updateCard(editCard.id, formData)
-            if (result.error) {
-                setError(result.error)
-                toast.error("⚠ No pudimos guardar los cambios. Probá de nuevo.", { description: result.error })
-                return
-            }
-            setError(null)
-            setEditCard(null)
-            toast.success("✅ Tarjeta actualizada")
-            router.refresh()
-        })
-    }
-
-    function handleDelete(id: string) {
-        startTransition(async () => {
-            const result = await deleteCard(id)
-            if (result?.error) {
-                toast.error("⚠ No pudimos eliminar la tarjeta. Probá de nuevo.", { description: result.error })
-                return
-            }
-            setDeleteTarget(null)
-            toast.success("✅ Tarjeta eliminada")
-            router.refresh()
-        })
-    }
-
     return (
-        <div className="space-y-4">
-            {/* Add button */}
-            <div className="flex justify-end">
-                <Dialog open={addOpen} onOpenChange={setAddOpen}>
-                    <DialogTrigger asChild>
-                        <Button className="cl-press gap-2">
-                            <Plus className="h-4 w-4" aria-hidden="true" /> Agregar tarjeta
-                        </Button>
-                    </DialogTrigger>
-                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
-                        <DialogHeader>
-                            <DialogTitle>Nueva tarjeta</DialogTitle>
-                            <DialogDescription>Agregá una tarjeta de crédito o débito.</DialogDescription>
-                        </DialogHeader>
-                        {error && <div className="rounded-lg border border-expense/20 bg-expense-subtle p-3 text-center text-sm text-expense">{error}</div>}
-                        <CardForm onSubmit={handleAdd} isPending={isPending} onCancel={() => setAddOpen(false)} />
-                    </DialogContent>
-                </Dialog>
-            </div>
-
-            {/* Edit Dialog */}
-            <Dialog open={!!editCard} onOpenChange={(o) => !o && setEditCard(null)}>
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
-                    <DialogHeader>
-                        <DialogTitle>Editar tarjeta</DialogTitle>
-                        <DialogDescription>Modificá los datos de la tarjeta.</DialogDescription>
-                    </DialogHeader>
-                    {error && <div className="rounded-lg border border-expense/20 bg-expense-subtle p-3 text-center text-sm text-expense">{error}</div>}
-                    {editCard && <CardForm onSubmit={handleEdit} isPending={isPending} onCancel={() => setEditCard(null)} defaults={editCard} />}
-                </DialogContent>
-            </Dialog>
-
-            {/* Delete confirmation */}
-            <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-sm">
-                    <DialogHeader>
-                        <DialogTitle>¿Eliminar esta tarjeta?</DialogTitle>
-                        <DialogDescription>Esta acción no se puede deshacer.</DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter className="pt-2">
-                        <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>Cancelar</Button>
-                        <Button type="button" variant="destructive" disabled={isPending} onClick={() => deleteTarget && handleDelete(deleteTarget.id)}>
-                            {isPending ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Eliminando...</> : 'Eliminar'}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* Table */}
-            {initialCards.length === 0 ? (
-                <EmptyState
-                    icon={CreditCard}
-                    title="Sin tarjetas"
-                    description="Agregá tu primera tarjeta para empezar a organizar tus gastos."
-                />
-            ) : (
-                <Card>
-                    <CardContent className="p-0">
-                        <div className="overflow-x-auto">
-                        <Table className="min-w-[500px]">
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead className="text-muted-foreground">Nombre</TableHead>
-                                    <TableHead className="text-muted-foreground">Tipo</TableHead>
-                                    <TableHead className="w-20 text-muted-foreground"><span className="sr-only">Acciones</span></TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody className="cl-stagger-fade">
-                                {initialCards.map((c) => (
-                                    <TableRow key={c.id}>
-                                        <TableCell className="font-medium text-foreground">
-                                            <div className="flex items-center gap-2">
-                                                <div
-                                                    className="h-3 w-3 rounded-full border border-border shadow-sm"
-                                                    style={{ backgroundColor: c.color || 'var(--muted-foreground)' }}
-                                                />
-                                                {c.name}
-                                            </div>
-                                        </TableCell>
-                                        <TableCell>
-                                            <Badge variant={c.card_type === 'Crédito' ? 'info' : 'neutral'}>
-                                                {c.card_type}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell>
-                                            <div className="flex gap-1">
-                                                <Button variant="ghost" size="icon" className="h-11 w-11 text-muted-foreground hover:text-info" aria-label={`Editar ${c.name}`} onClick={() => setEditCard(c)}>
-                                                    <Pencil className="h-4 w-4" aria-hidden="true" />
-                                                </Button>
-                                                <Button variant="ghost" size="icon" className="h-11 w-11 text-muted-foreground hover:text-expense" aria-label={`Eliminar ${c.name}`} disabled={isPending} onClick={() => setDeleteTarget(c)}>
-                                                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                                </Button>
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                        </div>
-                    </CardContent>
-                </Card>
-            )}
-        </div>
-    )
-}
-
-function CardForm({ onSubmit, isPending, onCancel, defaults }: {
-    onSubmit: (fd: FormData) => void; isPending: boolean; onCancel: () => void; defaults?: CardRow
-}) {
-    const [cardType, setCardType] = useState(defaults?.card_type ?? '')
-    const [color, setColor] = useState(defaults?.color ?? BRAND_PRIMARY_HEX)
-    return (
-        <form action={(fd) => {
-            fd.set('card_type', cardType)
-            fd.set('color', color)
-            onSubmit(fd)
-        }} className="space-y-4">
-            <div className="space-y-2">
-                <Label htmlFor="card-name">Nombre</Label>
-                <Input id="card-name" name="name" placeholder="Ej: Visa Galicia" required defaultValue={defaults?.name ?? ''} />
-            </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                    <Label htmlFor="card-type">Tipo</Label>
-                    <Select value={cardType} onValueChange={setCardType}>
-                        <SelectTrigger id="card-type"><SelectValue placeholder="Seleccioná" /></SelectTrigger>
-                        <SelectContent>
-                            {CARD_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
+        <Card>
+            <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary-subtle">
+                    <CreditCard className="h-6 w-6 text-primary" aria-hidden="true" />
                 </div>
-                <div className="space-y-2">
-                    <Label htmlFor="card-color-form">Color</Label>
-                    <div className="flex items-center gap-2">
-                        <Input
-                            id="card-color-form"
-                            type="color"
-                            value={color}
-                            onChange={(e) => setColor(e.target.value)}
-                            className="h-10 w-14 cursor-pointer p-1"
-                        />
-                        <span className="text-xs uppercase text-muted-foreground">{color}</span>
-                    </div>
+                <div>
+                    <p className="text-sm font-semibold text-foreground">
+                        {initialCards.length > 0
+                            ? `Tenés ${initialCards.length} tarjeta${initialCards.length !== 1 ? 's' : ''} registrada${initialCards.length !== 1 ? 's' : ''}`
+                            : 'Todavía no registraste tarjetas'}
+                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        Gestioná tus tarjetas y sus cuotas desde la sección Tarjetas.
+                    </p>
                 </div>
-            </div>
-            <DialogFooter className="pt-2">
-                <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button>
-                <Button type="submit" disabled={isPending || !cardType}>
-                    {isPending ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Guardando...</> : 'Guardar'}
+                <Button asChild className="cl-press gap-2">
+                    <Link href="/dashboard/tarjetas">
+                        <CreditCard className="h-4 w-4" aria-hidden="true" />
+                        Ir a Tarjetas
+                    </Link>
                 </Button>
-            </DialogFooter>
-        </form>
+            </CardContent>
+        </Card>
     )
 }
 
@@ -451,8 +269,6 @@ function CategoriasTab({
     const [isPending, startTransition] = useTransition()
     const [error, setError] = useState<string | null>(null)
     const [budgets, setBudgets] = useState<BudgetRow[]>(initialBudgets)
-    const router = useRouter()
-
     const expenseCats = initialCategories.filter((c) => c.type === 'expense')
     const incomeCats = initialCategories.filter((c) => c.type === 'income')
 
@@ -469,9 +285,7 @@ function CategoriasTab({
                 setBudgets(prevBudgets)
                 toast.error("⚠ No pudimos guardar el presupuesto. Probá de nuevo.", { description: result.error })
             } else {
-                toast.success("✅ Presupuesto guardado")
-                router.refresh()
-            }
+                toast.success("✅ Presupuesto guardado")            }
         })
     }
 
@@ -483,9 +297,7 @@ function CategoriasTab({
             if (result.error) {
                 setBudgets(prevBudgets)
                 toast.error("⚠ No pudimos eliminar el presupuesto. Probá de nuevo.", { description: result.error })
-            } else {
-                router.refresh()
-            }
+            } else {            }
         })
     }
 
@@ -498,9 +310,7 @@ function CategoriasTab({
                 return
             }
             setError(null); setAddOpen(false);
-            toast.success("✅ Categoría creada");
-            router.refresh()
-        })
+            toast.success("✅ Categoría creada");        })
     }
 
     function handleEdit(formData: FormData) {
@@ -513,9 +323,7 @@ function CategoriasTab({
                 return
             }
             setError(null); setEditCat(null);
-            toast.success("✅ Categoría actualizada")
-            router.refresh()
-        })
+            toast.success("✅ Categoría actualizada")        })
     }
 
     function handleDelete(id: string) {
@@ -526,9 +334,7 @@ function CategoriasTab({
                 return
             }
             setDeleteTarget(null)
-            toast.success("✅ Categoría eliminada")
-            router.refresh()
-        })
+            toast.success("✅ Categoría eliminada")        })
     }
 
     return (
@@ -775,8 +581,6 @@ function RecurrentesTab({
     const [deleteTarget, setDeleteTarget] = useState<RecurringRow | null>(null)
     const [isPending, startTransition] = useTransition()
     const [error, setError] = useState<string | null>(null)
-    const router = useRouter()
-
     function handleAdd(formData: FormData) {
         const prevRecurring = recurring
         const tempId = `temp-${Date.now()}`
@@ -806,9 +610,7 @@ function RecurrentesTab({
                 return
             }
             setError(null)
-            toast.success('✅ Recurrente agregada')
-            router.refresh()
-        })
+            toast.success('✅ Recurrente agregada')        })
     }
 
     function handleEdit(formData: FormData) {
@@ -840,9 +642,7 @@ function RecurrentesTab({
                 return
             }
             setError(null)
-            toast.success('✅ Recurrente actualizada')
-            router.refresh()
-        })
+            toast.success('✅ Recurrente actualizada')        })
     }
 
     function handleDelete(id: string) {
@@ -856,9 +656,7 @@ function RecurrentesTab({
                 toast.error('⚠ No pudimos eliminar la recurrente. Probá de nuevo.', { description: result.error })
                 return
             }
-            toast.success('✅ Recurrente eliminada')
-            router.refresh()
-        })
+            toast.success('✅ Recurrente eliminada')        })
     }
 
     return (

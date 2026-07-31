@@ -36,7 +36,7 @@ export function CreditCardVisual({
 
   return (
     <div
-      className={cn('relative overflow-hidden rounded-[20px] p-5 text-white shadow-md', className)}
+      className={cn('relative overflow-hidden rounded-[20px] p-5 text-on-gradient shadow-md', className)}
       style={{ aspectRatio: '1.586 / 1', background: gradient }}
     >
       {/* Top row */}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition, useEffect, useRef } from 'react'
+import { useState, useTransition, useEffect, useMemo, useRef } from 'react'
 import {
     Dialog, DialogContent, DialogDescription,
     DialogFooter, DialogHeader, DialogTitle,
@@ -136,10 +136,11 @@ export function CsvImportDialog({ open, onOpenChange, categories, onImported }: 
             value: i,
         }))
 
-    // Preview raw de primeras 3 filas
-    const rawPreviewRows = rawText
+    // Preview raw de primeras 3 filas (memoizado: el CSV puede pesar MBs
+    // y este split corría en cada render de la vista de mapping)
+    const rawPreviewRows = useMemo(() => rawText
         ? rawText.split(/\r?\n/).filter(l => l.trim().length > 0).slice(1, 4).map(l => l.split(','))
-        : []
+        : [], [rawText])
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>

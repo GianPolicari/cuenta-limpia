@@ -1,6 +1,5 @@
 'use client'
 
-import { useState, useEffect } from 'react'
 import {
     PieChart,
     Pie,
@@ -11,6 +10,9 @@ import {
 } from 'recharts'
 import { formatMoney } from '@/lib/format'
 import { CHART_COLORS_HEX } from '@/lib/theme'
+import { useChartTheme } from '@/lib/use-chart-theme'
+
+const CHART_VARS = CHART_COLORS_HEX.map((_, i) => `--chart-${i + 1}`)
 
 interface CategoryData {
     name: string
@@ -40,28 +42,7 @@ function CustomTooltip({ active, payload, showUSD }: { active?: boolean; payload
 }
 
 export default function CategoryChart({ data, showUSD }: CategoryChartProps) {
-    const [colors, setColors] = useState(CHART_COLORS_HEX)
-    const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
-
-    useEffect(() => {
-        const resolveColors = () => {
-            const style = getComputedStyle(document.documentElement)
-            setColors(CHART_COLORS_HEX.map((fallback, i) =>
-                style.getPropertyValue(`--chart-${i + 1}`).trim() || fallback
-            ))
-        }
-        resolveColors()
-        const observer = new MutationObserver(resolveColors)
-        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-        const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-        setPrefersReducedMotion(mq.matches)
-        const handler = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches)
-        mq.addEventListener('change', handler)
-        return () => {
-            observer.disconnect()
-            mq.removeEventListener('change', handler)
-        }
-    }, [])
+    const { colors, prefersReducedMotion } = useChartTheme(CHART_VARS, CHART_COLORS_HEX)
 
     if (!data || data.length === 0) {
         return (

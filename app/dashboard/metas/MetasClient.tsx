@@ -13,6 +13,7 @@ import { Amount } from '@/components/ui/amount'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/empty-state'
 import { cn } from '@/lib/utils'
+import { formatDate } from '@/lib/dates'
 import { Target, Plus, Pencil, Trash2, Loader2, PiggyBank } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -46,10 +47,6 @@ function calcDaysLeft(deadline: string | null): number | null {
     today.setHours(0, 0, 0, 0)
     const dl = new Date(deadline + 'T00:00:00')
     return Math.ceil((dl.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
-}
-
-function formatDeadline(dateStr: string) {
-    return new Date(dateStr + 'T00:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
 // ==================== MAIN COMPONENT ====================
@@ -297,7 +294,7 @@ export default function MetasClient({ initialGoals }: Props) {
                                     {goal.deadline && (
                                         <div className="flex flex-wrap items-center gap-2">
                                             <span className="text-xs text-muted-foreground">
-                                                Vence el {formatDeadline(goal.deadline)}
+                                                Vence el {formatDate(goal.deadline)}
                                             </span>
                                             {daysLeft !== null && (
                                                 daysLeft <= 0 ? (

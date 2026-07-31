@@ -87,7 +87,8 @@ export async function addTransaction(formData: FormData) {
         });
         if (error) return { error: 'Error al guardar: ' + error.message }
     }
-    revalidatePath('/dashboard/ingresos-egresos')
+    // El client de I&E refetchea puntualmente tras cada mutación;
+    // revalidar también su ruta duplicaba el trabajo (re-render RSC completo).
     revalidatePath('/dashboard')
     return { error: null }
 }
@@ -115,7 +116,6 @@ export async function updateTransaction(id: string, formData: FormData) {
     }).eq('id', id)
 
     if (error) return { error: 'Error al actualizar: ' + error.message }
-    revalidatePath('/dashboard/ingresos-egresos')
     revalidatePath('/dashboard')
     return { error: null }
 }
@@ -128,7 +128,6 @@ export async function deleteTransaction(id: string) {
     const { error } = await supabase.from('transactions').delete().eq('id', id)
     if (error) return { error: 'Error al eliminar: ' + error.message }
 
-    revalidatePath('/dashboard/ingresos-egresos')
     revalidatePath('/dashboard')
     return { error: null }
 }
@@ -188,6 +187,25 @@ export async function batchInsertTransactions(
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { error: 'No autenticado', inserted: 0 }
 
+    // Una server action es un endpoint público: revalidar acá lo que valida
+    // el parser en el cliente (que se puede saltear llamando la action directo).
+    const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+    for (let i = 0; i < rows.length; i++) {
+        const row = rows[i]
+        if (!row.description?.trim() || row.description.length > 500) {
+            return { error: `Fila ${i + 1}: descripción inválida.`, inserted: 0 }
+        }
+        if (!Number.isFinite(row.amount) || row.amount <= 0) {
+            return { error: `Fila ${i + 1}: el monto debe ser mayor a 0.`, inserted: 0 }
+        }
+        if (row.transaction_type !== 'income' && row.transaction_type !== 'expense') {
+            return { error: `Fila ${i + 1}: tipo de operación inválido.`, inserted: 0 }
+        }
+        if (!DATE_RE.test(row.transaction_date) || isNaN(new Date(row.transaction_date + 'T00:00:00').getTime())) {
+            return { error: `Fila ${i + 1}: fecha inválida.`, inserted: 0 }
+        }
+    }
+
     const CHUNK = 500
     let inserted = 0
     for (let i = 0; i < rows.length; i += CHUNK) {
@@ -196,7 +214,6 @@ export async function batchInsertTransactions(
         if (error) return { error: error.message, inserted }
         inserted += chunk.length
     }
-    revalidatePath('/dashboard/ingresos-egresos')
     revalidatePath('/dashboard')
     return { error: null, inserted }
 }

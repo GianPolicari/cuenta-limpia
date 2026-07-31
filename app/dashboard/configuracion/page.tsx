@@ -23,14 +23,14 @@ export default async function ConfiguracionPage() {
         }
     } catch { /* */ }
 
-    await seedDefaultCategories()
-
+    // El seed solo inserta algo la primera vez (onboarding ya lo corre); en paralelo
     const [cardsRes, categoriesRes, budgetsRes, recurringRes] =
         await Promise.all([
             getCards(),
             getCategories(),
             getBudgets(),
             getRecurringTransactions(),
+            seedDefaultCategories(),
         ])
 
     return (

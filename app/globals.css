@@ -7,6 +7,9 @@
 @theme inline {
   --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
 
+  /* Texto sobre gradientes de tarjeta (color arbitrario del usuario): no reacciona al tema */
+  --color-on-gradient: #ffffff;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

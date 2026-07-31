@@ -22,7 +22,7 @@ Next.js 16 App Router · React 19 · Supabase (PostgreSQL + RLS) · Tailwind v4 
 ## Copy / Voz
 - Voseo rioplatense en todo el copy ("Guardá", "Eliminá", "¿Estás seguro?")
 - "operación" no "transacción", "gasto" no "egreso"
-- Toasts con emoji (✅ éxito, ❌ error)
+- Toasts con emoji (✅ éxito, ⚠ error — set permitido del DS: ✅ ⚠ 🗑️ 💸)
 
 ## Agentes disponibles
 - `cl-feature-builder` — features nuevas end-to-end con datos

@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useTransition, useEffect, useMemo, useCallback } from 'react'
+import { useState, useTransition, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { BRAND_PRIMARY_HEX, CHART_COLORS_HEX, BORDER_LIGHT_HEX, MUTED_FG_LIGHT_HEX } from '@/lib/theme'
 
 import { Card, CardContent } from '@/components/ui/card'
@@ -19,6 +20,8 @@ import { KpiCard } from '@/components/ui/kpi-card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatARS, formatCuota } from '@/lib/format'
+import { MONTHS_ES, formatDate, todayLocal } from '@/lib/dates'
+import { useChartTheme } from '@/lib/use-chart-theme'
 import { cn } from '@/lib/utils'
 import {
     ArrowUpRight, ArrowDownRight, Wallet, Plus, Trash2,
@@ -61,20 +64,10 @@ type RecurringAppliedRow = {
     applied_year: number
     transaction_id: string | null
 }
+type SortKey = 'fecha' | 'categoria' | 'tarjeta' | 'tipo' | 'monto'
 
-const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
-
-function formatDate(d: string) {
-    return new Date(d + 'T00:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })
-}
-
-// Fecha de hoy en horario LOCAL como YYYY-MM-DD.
-// No usar toISOString(): devuelve UTC y a la noche (AR = UTC-3) adelanta el día,
-// corriendo cargas de fin de mes al mes siguiente.
-function todayLocal() {
-    const d = new Date()
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
+const CHART_THEME_VARS = ['--border', '--muted-foreground']
+const CHART_THEME_FALLBACKS = [BORDER_LIGHT_HEX, MUTED_FG_LIGHT_HEX]
 
 // ==================== MAIN COMPONENT ====================
 
@@ -107,7 +100,9 @@ export default function IngresosEgresosClient({
     const [recurringApplied, setRecurringApplied] = useState<RecurringAppliedRow[]>(initialRecurringApplied)
     const [month, setMonth] = useState(String(initialMonth))
     const [year, setYear] = useState(String(initialYear))
-    const [addOpen, setAddOpen] = useState(false)
+    // ?add=1 abre el diálogo de alta directamente (CTA del Dashboard)
+    const searchParams = useSearchParams()
+    const [addOpen, setAddOpen] = useState(searchParams.get('add') === '1')
     const [csvOpen, setCsvOpen] = useState(false)
     const [editTx, setEditTx] = useState<TxRow | null>(null)
     const [deleteTx, setDeleteTx] = useState<TxRow | null>(null)
@@ -115,55 +110,42 @@ export default function IngresosEgresosClient({
     const [isPending, startTransition] = useTransition()
     const [error, setError] = useState<string | null>(null)
     const [dynamicCats, setDynamicCats] = useState<CatRow[]>([])
-    const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' }>({ key: 'fecha', direction: 'desc' })
+    const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: 'asc' | 'desc' }>({ key: 'fecha', direction: 'desc' })
     const [searchQuery, setSearchQuery] = useState('')
     const [filterType, setFilterType] = useState<'all' | 'income' | 'expense'>('all')
     const [currentPage, setCurrentPage] = useState(1)
-    const [chartColors, setChartColors] = useState({ border: BORDER_LIGHT_HEX, mutedFg: MUTED_FG_LIGHT_HEX })
-    const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
+    const { colors: [chartBorder, chartMutedFg], prefersReducedMotion } = useChartTheme(CHART_THEME_VARS, CHART_THEME_FALLBACKS)
+    const chartColors = { border: chartBorder, mutedFg: chartMutedFg }
     const itemsPerPage = 10
     const now = new Date()
     const years = Array.from({ length: 5 }, (_, i) => String(now.getFullYear() - 2 + i))
 
-    // Resolve chart CSS tokens (SVG attributes can't use CSS variables)
+    // Refetch transactions + recurrentes aplicadas when month/year changes.
+    // Se saltea el primer render: el SSR de page.tsx ya trajo estos mismos datos
+    // (evita query duplicada y flash de skeleton al montar).
+    const isFirstMonthEffect = useRef(true)
     useEffect(() => {
-        const resolveColors = () => {
-            const style = getComputedStyle(document.documentElement)
-            setChartColors({
-                border: style.getPropertyValue('--border').trim() || BORDER_LIGHT_HEX,
-                mutedFg: style.getPropertyValue('--muted-foreground').trim() || MUTED_FG_LIGHT_HEX,
-            })
+        if (isFirstMonthEffect.current) {
+            isFirstMonthEffect.current = false
+            return
         }
-        resolveColors()
-        const observer = new MutationObserver(resolveColors)
-        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-        const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-        setPrefersReducedMotion(mq.matches)
-        const handler = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches)
-        mq.addEventListener('change', handler)
-        return () => {
-            observer.disconnect()
-            mq.removeEventListener('change', handler)
-        }
-    }, [])
-
-    // Refetch transactions y recurrentes aplicadas cuando cambia el mes/año
-    useEffect(() => {
         let cancelled = false
         async function fetch() {
             setIsLoadingTransactions(true)
-            const [txRes, appliedRes] = await Promise.all([
+            const [res, appliedRes] = await Promise.all([
                 getTransactions(Number(month), Number(year)),
                 getRecurringApplied(Number(month), Number(year)),
             ])
             if (!cancelled) {
-                if (txRes.data) {
-                    setTransactions(txRes.data)
+                if (res.data) {
+                    setTransactions(res.data)
                     setCurrentPage(1)
+                } else if (res.error) {
+                    toast.error('⚠ No pudimos cargar las operaciones del mes. Probá de nuevo.')
                 }
                 if (appliedRes.data) setRecurringApplied(appliedRes.data)
+                setIsLoadingTransactions(false)
             }
-            if (!cancelled) setIsLoadingTransactions(false)
         }
         fetch()
         return () => { cancelled = true }
@@ -293,15 +275,15 @@ export default function IngresosEgresosClient({
         setDeleteTx(null)
 
         startTransition(async () => {
-            try {
-                await deleteTransaction(id)
-                toast.success("✅ Operación eliminada")
-                const res = await getTransactions(Number(month), Number(year))
-                if (res.data) setTransactions(res.data)
-            } catch {
+            const result = await deleteTransaction(id)
+            if (result.error) {
                 setTransactions(previousTransactions)
                 toast.error("⚠ No pudimos eliminar la operación. Probá de nuevo.")
+                return
             }
+            toast.success("✅ Operación eliminada")
+            const res = await getTransactions(Number(month), Number(year))
+            if (res.data) setTransactions(res.data)
         })
     }
 
@@ -331,14 +313,16 @@ export default function IngresosEgresosClient({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => { setCurrentPage(1) }, [searchQuery, filterType])
 
+    const cardById = useMemo(() => new Map(cards.map(c => [c.id, c])), [cards])
+
     const cardName = useCallback((cardId: string | null) => {
         if (!cardId) return null
-        return cards.find(c => c.id === cardId)?.name ?? null
-    }, [cards])
+        return cardById.get(cardId)?.name ?? null
+    }, [cardById])
 
-    function handleSort(key: string) {
+    function handleSort(key: SortKey) {
         setSortConfig(prev => {
-            if (!prev || prev.key !== key) return { key, direction: 'asc' }
+            if (prev.key !== key) return { key, direction: 'asc' }
             if (prev.direction === 'asc') return { key, direction: 'desc' }
             return { key: 'fecha', direction: 'desc' }
         })
@@ -356,7 +340,6 @@ export default function IngresosEgresosClient({
             )
         })
         return filtered.sort((a: TxRow, b: TxRow) => {
-            if (!sortConfig) return 0
             const { key, direction } = sortConfig
             const dir = direction === 'asc' ? 1 : -1
             if (key === 'fecha') {
@@ -386,13 +369,22 @@ export default function IngresosEgresosClient({
         })
     }, [transactions, sortConfig, cardName, searchQuery, filterType])
 
-    const renderSortArrow = (key: string) => {
-        if (sortConfig?.key !== key) return null
+    const renderSortArrow = (key: SortKey) => {
+        if (sortConfig.key !== key) return null
         return sortConfig.direction === 'asc' ? <ArrowUp className="inline ml-1 h-3 w-3" aria-hidden="true" /> : <ArrowDown className="inline ml-1 h-3 w-3" aria-hidden="true" />
     }
 
+    // Escapa una celda CSV: comillas/comas/saltos de línea, y prefija ' a celdas
+    // que empiezan con = + - @ para que Excel no las ejecute como fórmula.
+    function csvCell(value: string | number): string {
+        let s = String(value)
+        if (/^[=+\-@]/.test(s)) s = `'${s}`
+        if (/[",\n\r]/.test(s)) s = `"${s.replace(/"/g, '""')}"`
+        return s
+    }
+
     function exportToCSV() {
-        if (transactions.length === 0) {
+        if (sortedTransactions.length === 0) {
             toast.error("⚠ No hay datos para exportar")
             return
         }
@@ -402,14 +394,13 @@ export default function IngresosEgresosClient({
 
         sortedTransactions.forEach((tx: TxRow) => {
             const fecha = formatDate(tx.transaction_date)
-            let desc = tx.description || "—"
-            if (desc.includes(",")) desc = `"${desc}"`
+            const desc = tx.description || "—"
             const cat = tx.category || "—"
             const tarjeta = cardName(tx.card_id) || (tx.card_id ? "Eliminada" : "—")
             const tipo = tx.transaction_type === 'income' ? 'Ingreso' : 'Gasto'
             const monto = tx.amount
             const cuota = formatCuota(tx.cuota_actual, tx.total_cuotas) || "—"
-            csvRows.push(`${fecha},${desc},${cat},${tarjeta},${tipo},${monto},${cuota}`)
+            csvRows.push([fecha, desc, cat, tarjeta, tipo, monto, cuota].map(csvCell).join(","))
         })
 
         const csvString = csvRows.join("\n")
@@ -429,7 +420,7 @@ export default function IngresosEgresosClient({
     const cardChartData = useMemo(() => {
         const cardExpensesTable = transactions.filter((t: TxRow) => t.transaction_type === 'expense' && t.card_id !== null)
         const cardGrouped = cardExpensesTable.reduce((acc: Record<string, { amount: number, color: string }>, t: TxRow) => {
-            const c = cards.find(card => card.id === t.card_id)
+            const c = t.card_id ? cardById.get(t.card_id) : undefined
             const cName = c?.name || 'Eliminada'
             const cColor = c?.color || CHART_COLORS_HEX[0]
             if (!acc[cName]) acc[cName] = { amount: 0, color: cColor }
@@ -437,7 +428,7 @@ export default function IngresosEgresosClient({
             return acc
         }, {} as Record<string, { amount: number, color: string }>)
         return Object.entries(cardGrouped).map(([name, data]) => ({ name, amount: data.amount, color: data.color }))
-    }, [transactions, cards])
+    }, [transactions, cardById])
 
     const totalPages = Math.ceil(sortedTransactions.length / itemsPerPage)
     const paginatedTransactions = sortedTransactions.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
@@ -460,7 +451,7 @@ export default function IngresosEgresosClient({
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                            {MONTHS.map((m, i) => <SelectItem key={i} value={String(i + 1)}>{m}</SelectItem>)}
+                            {MONTHS_ES.map((m, i) => <SelectItem key={i} value={String(i + 1)}>{m}</SelectItem>)}
                         </SelectContent>
                     </Select>
                     <Select value={year} onValueChange={setYear} disabled={isLoadingTransactions}>
@@ -472,6 +463,32 @@ export default function IngresosEgresosClient({
                         </SelectContent>
                     </Select>
                 </div>
+            </div>
+
+            {/* Acciones principales: arriba del banner para que "Nueva operación"
+                no quede bajo el scroll en meses con recurrentes/presupuestos */}
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:justify-end">
+                <Button variant="outline" onClick={() => setCsvOpen(true)} className="cl-press gap-2">
+                    <Upload className="h-4 w-4" aria-hidden="true" /> Importar CSV
+                </Button>
+                <Button variant="outline" onClick={exportToCSV} className="cl-press gap-2">
+                    <Download className="h-4 w-4" aria-hidden="true" /> Exportar CSV
+                </Button>
+                <Dialog open={addOpen} onOpenChange={(o) => { setAddOpen(o); if (o) setError(null) }}>
+                    <DialogTrigger asChild>
+                        <Button className="cl-press gap-2 font-semibold">
+                            <Plus className="h-4 w-4" aria-hidden="true" /> Nueva operación
+                        </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle>Nueva operación</DialogTitle>
+                            <DialogDescription>Registrá un ingreso o gasto.</DialogDescription>
+                        </DialogHeader>
+                        {error && <div className="rounded-lg border border-expense/20 bg-expense-subtle p-3 text-center text-sm text-expense">{error}</div>}
+                        <TxForm onSubmit={handleAdd} isPending={isPending} onCancel={() => setAddOpen(false)} cards={cards} onTypeChange={fetchCategoriesForType} dynamicCats={dynamicCats} onCardCreated={handleCardCreated} />
+                    </DialogContent>
+                </Dialog>
             </div>
 
             {/* KPI Cards */}
@@ -511,8 +528,14 @@ export default function IngresosEgresosClient({
                     setRecurringApplied(prev => [...prev, appliedRow])
                     setTransactions(prev => [txRow, ...prev])
                 }}
+                onConfirmed={(recurringId, transactionId) => {
+                    // Reemplazar los ids temporales por los reales: sin esto,
+                    // editar/eliminar la fila recién aplicada manda un uuid inválido al server
+                    setTransactions(prev => prev.map(t => t.id === `temp-tx-${recurringId}` ? { ...t, id: transactionId } : t))
+                    setRecurringApplied(prev => prev.map(a => a.id === `temp-applied-${recurringId}` ? { ...a, transaction_id: transactionId } : a))
+                }}
                 onRevert={(recurringId) => {
-                    setRecurringApplied(prev => prev.filter(a => a.recurring_id !== recurringId))
+                    setRecurringApplied(prev => prev.filter(a => a.id !== `temp-applied-${recurringId}`))
                     setTransactions(prev => prev.filter(t => t.id !== `temp-tx-${recurringId}`))
                 }}
             />
@@ -544,6 +567,7 @@ export default function IngresosEgresosClient({
                             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                             <Input
                                 placeholder="Buscar por descripción o categoría..."
+                                aria-label="Buscar operaciones por descripción o categoría"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 className="pl-9 pr-9"
@@ -578,31 +602,6 @@ export default function IngresosEgresosClient({
                                 </Button>
                             ))}
                         </div>
-                    </div>
-
-                    {/* Add button */}
-                    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:justify-end">
-                        <Button variant="outline" onClick={() => setCsvOpen(true)} className="cl-press gap-2">
-                            <Upload className="h-4 w-4" aria-hidden="true" /> Importar CSV
-                        </Button>
-                        <Button variant="outline" onClick={exportToCSV} className="cl-press gap-2">
-                            <Download className="h-4 w-4" aria-hidden="true" /> Exportar CSV
-                        </Button>
-                        <Dialog open={addOpen} onOpenChange={setAddOpen}>
-                            <DialogTrigger asChild>
-                                <Button className="cl-press gap-2 font-semibold">
-                                    <Plus className="h-4 w-4" aria-hidden="true" /> Nueva operación
-                                </Button>
-                            </DialogTrigger>
-                            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
-                                <DialogHeader>
-                                    <DialogTitle>Nueva operación</DialogTitle>
-                                    <DialogDescription>Registrá un ingreso o gasto.</DialogDescription>
-                                </DialogHeader>
-                                {error && <div className="rounded-lg border border-expense/20 bg-expense-subtle p-3 text-center text-sm text-expense">{error}</div>}
-                                <TxForm onSubmit={handleAdd} isPending={isPending} onCancel={() => setAddOpen(false)} cards={cards} onTypeChange={fetchCategoriesForType} dynamicCats={dynamicCats} onCardCreated={handleCardCreated} />
-                            </DialogContent>
-                        </Dialog>
                     </div>
 
                     {/* Edit Dialog */}
@@ -771,7 +770,7 @@ export default function IngresosEgresosClient({
                                                     </TableCell>
                                                     <TableCell>
                                                         <div className="flex gap-1">
-                                                            <Button variant="ghost" size="icon" className="h-11 w-11 text-muted-foreground hover:text-info" aria-label={`Editar operación: ${tx.description ?? formatDate(tx.transaction_date)}`} onClick={() => { fetchCategoriesForType(tx.transaction_type ?? 'expense'); setEditTx(tx) }}>
+                                                            <Button variant="ghost" size="icon" className="h-11 w-11 text-muted-foreground hover:text-info" aria-label={`Editar operación: ${tx.description ?? formatDate(tx.transaction_date)}`} onClick={() => { setError(null); fetchCategoriesForType(tx.transaction_type ?? 'expense'); setEditTx(tx) }}>
                                                                 <Pencil className="h-4 w-4" aria-hidden="true" />
                                                             </Button>
                                                             <Button variant="ghost" size="icon" className="h-11 w-11 text-muted-foreground hover:text-expense" aria-label={`Eliminar operación: ${tx.description ?? formatDate(tx.transaction_date)}`} disabled={isPending} onClick={() => setDeleteTx(tx)}>
@@ -883,14 +882,13 @@ export default function IngresosEgresosClient({
 
 // ==================== RECURRING BANNER ====================
 
-const MONTHS_BANNER = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
-
 function RecurringBanner({
     recurring,
     applied,
     month,
     year,
     onApplied,
+    onConfirmed,
     onRevert,
 }: {
     recurring: RecurringRow[]
@@ -898,12 +896,14 @@ function RecurringBanner({
     month: number
     year: number
     onApplied: (appliedRow: RecurringAppliedRow, txRow: TxRow) => void
+    onConfirmed: (recurringId: string, transactionId: string) => void
     onRevert: (recurringId: string) => void
 }) {
     const [isPending, startTransition] = useTransition()
     const [loadingId, setLoadingId] = useState<string | null>(null)
     const [loadingAll, setLoadingAll] = useState(false)
 
+    // Comparar contra el período visible: una aplicada en julio no cuenta para agosto
     const pending = recurring.filter(
         r => r.is_active && !applied.some(
             a => a.recurring_id === r.id && a.applied_month === month && a.applied_year === year
@@ -947,6 +947,7 @@ function RecurringBanner({
                 onRevert(r.id)
                 toast.error('⚠ No pudimos aplicar la recurrente. Probá de nuevo.', { description: result.error })
             } else {
+                if (result.transaction_id) onConfirmed(r.id, result.transaction_id)
                 toast.success(`✅ Aplicada: ${r.description}`)
             }
         })
@@ -985,8 +986,12 @@ function RecurringBanner({
         startTransition(async () => {
             const result = await applyAllPendingRecurring(pending.map(r => r.id), month, year)
             setLoadingAll(false)
+            // Revertir solo las fallidas: las exitosas ya están en la DB
+            for (const item of result.results ?? []) {
+                if (item.error) onRevert(item.id)
+                else if (item.transaction_id) onConfirmed(item.id, item.transaction_id)
+            }
             if (result.error) {
-                pending.forEach(r => onRevert(r.id))
                 toast.error('⚠ Algunas recurrentes no pudieron aplicarse.', { description: result.error })
             } else {
                 toast.success(`✅ ${pending.length} recurrente${pending.length !== 1 ? 's' : ''} aplicada${pending.length !== 1 ? 's' : ''}`)
@@ -1004,7 +1009,7 @@ function RecurringBanner({
                 <div className="flex items-center gap-2">
                     <RefreshCw className="h-4 w-4 shrink-0 text-pending" aria-hidden="true" />
                     <span className="text-sm font-semibold text-foreground">
-                        {pending.length} operaci{pending.length !== 1 ? 'ones' : 'ón'} recurrente{pending.length !== 1 ? 's' : ''} pendiente{pending.length !== 1 ? 's' : ''} para {MONTHS_BANNER[month - 1]} {year}
+                        {pending.length} operaci{pending.length !== 1 ? 'ones' : 'ón'} recurrente{pending.length !== 1 ? 's' : ''} pendiente{pending.length !== 1 ? 's' : ''} para {MONTHS_ES[month - 1]} {year}
                     </span>
                 </div>
                 <Button
@@ -1318,7 +1323,7 @@ function TxForm({ onSubmit, isPending, onCancel, cards, defaults, onTypeChange, 
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="card-color">Color (opcional)</Label>
-                            <Input id="card-color" name="card-color" type="color" defaultValue={BRAND_PRIMARY_HEX} className="h-10 w-16 p-1" />
+                            <Input id="card-color" name="card-color" type="color" defaultValue={BRAND_PRIMARY_HEX} className="h-11 w-16 p-1" />
                         </div>
                         <DialogFooter className="pt-2">
                             <Button type="button" variant="outline" onClick={() => setNewCardOpen(false)}>Cancelar</Button>
