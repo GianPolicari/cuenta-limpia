@@ -1004,7 +1004,7 @@ function RecurringBanner({
                 <div className="flex items-center gap-2">
                     <RefreshCw className="h-4 w-4 shrink-0 text-pending" aria-hidden="true" />
                     <span className="text-sm font-semibold text-foreground">
-                        {pending.length} operación{pending.length !== 1 ? 'es' : ''} recurrente{pending.length !== 1 ? 's' : ''} pendiente{pending.length !== 1 ? 's' : ''} para {MONTHS_BANNER[month - 1]} {year}
+                        {pending.length} operaci{pending.length !== 1 ? 'ones' : 'ón'} recurrente{pending.length !== 1 ? 's' : ''} pendiente{pending.length !== 1 ? 's' : ''} para {MONTHS_BANNER[month - 1]} {year}
                     </span>
                 </div>
                 <Button
@@ -1024,7 +1024,7 @@ function RecurringBanner({
                     >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                             <div className="min-w-0 flex-1">
-                                <span className="truncate text-sm font-medium text-foreground">{r.description}</span>
+                                <span className="block truncate text-sm font-medium text-foreground">{r.description}</span>
                                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                                     <Amount
                                         value={r.amount}
@@ -1106,7 +1106,7 @@ function BudgetSection({ budgets, transactions }: { budgets: BudgetRow[]; transa
                         <Card key={b.id}>
                             <CardContent className="py-3 px-4">
                                 <div className="mb-2 flex items-center justify-between gap-2">
-                                    <span className="truncate text-sm font-medium text-foreground">{b.category_name}</span>
+                                    <span className="min-w-0 truncate text-sm font-medium text-foreground">{b.category_name}</span>
                                     <span className="shrink-0 text-xs text-muted-foreground">
                                         <span className="tabular-nums">{Math.round(b.pct)}%</span> del presupuesto
                                     </span>
