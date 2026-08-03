@@ -20,7 +20,8 @@ import { KpiCard } from '@/components/ui/kpi-card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatARS, formatCuota } from '@/lib/format'
-import { MONTHS_ES, formatDate, todayLocal } from '@/lib/dates'
+import { MONTHS_ES, formatDate, todayLocal, daysInMonth, isInMonth, yearOptions } from '@/lib/dates'
+import { buildInstallments } from '@/lib/installments'
 import { useChartTheme } from '@/lib/use-chart-theme'
 import { cn } from '@/lib/utils'
 import {
@@ -68,6 +69,16 @@ type SortKey = 'fecha' | 'categoria' | 'tarjeta' | 'tipo' | 'monto'
 
 const CHART_THEME_VARS = ['--border', '--muted-foreground']
 const CHART_THEME_FALLBACKS = [BORDER_LIGHT_HEX, MUTED_FG_LIGHT_HEX]
+const ITEMS_PER_PAGE = 10
+
+// Escapa una celda CSV: comillas/comas/saltos de línea, y prefija ' a celdas
+// que empiezan con = + - @ para que Excel no las ejecute como fórmula.
+function csvCell(value: string | number): string {
+    let s = String(value)
+    if (/^[=+\-@]/.test(s)) s = `'${s}`
+    if (/[",\n\r]/.test(s)) s = `"${s.replace(/"/g, '""')}"`
+    return s
+}
 
 // ==================== MAIN COMPONENT ====================
 
@@ -115,10 +126,11 @@ export default function IngresosEgresosClient({
     const [filterType, setFilterType] = useState<'all' | 'income' | 'expense'>('all')
     const [currentPage, setCurrentPage] = useState(1)
     const { colors: [chartBorder, chartMutedFg], prefersReducedMotion } = useChartTheme(CHART_THEME_VARS, CHART_THEME_FALLBACKS)
-    const chartColors = { border: chartBorder, mutedFg: chartMutedFg }
-    const itemsPerPage = 10
-    const now = new Date()
-    const years = Array.from({ length: 5 }, (_, i) => String(now.getFullYear() - 2 + i))
+    const chartColors = useMemo(() => ({ border: chartBorder, mutedFg: chartMutedFg }), [chartBorder, chartMutedFg])
+    const years = useMemo(() => yearOptions(), [])
+    // Período visible: toda fila que se muestre o se sume a un KPI tiene que caer acá
+    const monthNum = Number(month)
+    const yearNum = Number(year)
 
     // Refetch transactions + recurrentes aplicadas when month/year changes.
     // Se saltea el primer render: el SSR de page.tsx ya trajo estos mismos datos
@@ -133,8 +145,8 @@ export default function IngresosEgresosClient({
         async function fetch() {
             setIsLoadingTransactions(true)
             const [res, appliedRes] = await Promise.all([
-                getTransactions(Number(month), Number(year)),
-                getRecurringApplied(Number(month), Number(year)),
+                getTransactions(monthNum, yearNum),
+                getRecurringApplied(monthNum, yearNum),
             ])
             if (!cancelled) {
                 if (res.data) {
@@ -149,7 +161,7 @@ export default function IngresosEgresosClient({
         }
         fetch()
         return () => { cancelled = true }
-    }, [month, year])
+    }, [monthNum, yearNum])
 
     // KPIs
     const totalIncome = useMemo(() => transactions.filter((t: TxRow) => t.transaction_type === 'income').reduce((s: number, t: TxRow) => s + t.amount, 0), [transactions])
@@ -176,30 +188,15 @@ export default function IngresosEgresosClient({
         let optimisticRows: TxRow[]
 
         if (isInstallment && txType === 'expense' && installmentsCount > 1) {
-            const base = Math.round((amount / installmentsCount) * 100) / 100
-            const [y, mo, d] = dateStr.split('-').map(Number)
-            optimisticRows = Array.from({ length: installmentsCount }, (_, i) => {
-                const dateObj = new Date(y, mo - 1 + i, d)
-                const yr = dateObj.getFullYear()
-                const mn = String(dateObj.getMonth() + 1).padStart(2, '0')
-                const dy = String(dateObj.getDate()).padStart(2, '0')
-                const isLast = i === installmentsCount - 1
-                const installmentAmount = isLast
-                    ? Math.round((amount - base * (installmentsCount - 1)) * 100) / 100
-                    : base
-                return {
-                    id: `temp-${Date.now()}-${i}`,
-                    description,
-                    amount: installmentAmount,
-                    category: category || null,
-                    transaction_type: txType,
-                    transaction_date: `${yr}-${mn}-${dy}`,
-                    card_id: cardId,
-                    cuota_actual: i + 1,
-                    total_cuotas: installmentsCount,
-                    installment_group_id: null,
-                }
-            })
+            optimisticRows = buildInstallments(amount, installmentsCount, dateStr).map((cuota, i) => ({
+                ...cuota,
+                id: `temp-${Date.now()}-${i}`,
+                description,
+                category: category || null,
+                transaction_type: txType,
+                card_id: cardId,
+                installment_group_id: null,
+            }))
         } else {
             optimisticRows = [{
                 id: `temp-${Date.now()}`,
@@ -215,7 +212,10 @@ export default function IngresosEgresosClient({
             }]
         }
 
-        setTransactions((prev: TxRow[]) => [...optimisticRows, ...prev])
+        // Solo se muestran las filas del período visible: una cuota de noviembre o
+        // una operación fechada en otro mes no puede sumar a los KPIs de este.
+        const visibleRows = optimisticRows.filter((t) => isInMonth(t.transaction_date, monthNum, yearNum))
+        setTransactions((prev: TxRow[]) => [...visibleRows, ...prev])
         setAddOpen(false)
 
         startTransition(async () => {
@@ -228,10 +228,19 @@ export default function IngresosEgresosClient({
                 return
             }
             setError(null)
-            toast.success(isInstallment && installmentsCount > 1
-                ? `✅ ${installmentsCount} cuotas guardadas`
-                : "✅ Operación guardada")
-            const res = await getTransactions(Number(month), Number(year))
+            if (visibleRows.length === 0) {
+                // Se guardó fuera del mes que se está viendo: sin este aviso la
+                // lista no cambia y parece que la operación no se registró.
+                const [savedYear, savedMonth] = optimisticRows[0].transaction_date.split('-').map(Number)
+                toast.success(`✅ Guardada en ${MONTHS_ES[savedMonth - 1]} ${savedYear}`, {
+                    description: 'Cambiá el período para verla.',
+                })
+            } else {
+                toast.success(isInstallment && installmentsCount > 1
+                    ? `✅ ${installmentsCount} cuotas guardadas`
+                    : "✅ Operación guardada")
+            }
+            const res = await getTransactions(monthNum, yearNum)
             if (res.data) setTransactions(res.data)
         })
     }
@@ -250,7 +259,12 @@ export default function IngresosEgresosClient({
             card_id: (formData.get('card_id') as string) === 'none' ? null : (formData.get('card_id') as string),
         }
 
-        setTransactions((prev: TxRow[]) => prev.map((t: TxRow) => t.id === editTx.id ? optimisticTx : t))
+        // Si la edición mueve la operación a otro mes, sale de la lista en vez de
+        // quedar visible bajo un período al que ya no pertenece.
+        const stillVisible = isInMonth(optimisticTx.transaction_date, monthNum, yearNum)
+        setTransactions((prev: TxRow[]) => stillVisible
+            ? prev.map((t: TxRow) => t.id === editTx.id ? optimisticTx : t)
+            : prev.filter((t: TxRow) => t.id !== editTx.id))
         setEditTx(null)
 
         startTransition(async () => {
@@ -263,8 +277,15 @@ export default function IngresosEgresosClient({
                 return
             }
             setError(null)
-            toast.success("✅ Operación guardada")
-            const res = await getTransactions(Number(month), Number(year))
+            if (stillVisible) {
+                toast.success("✅ Operación guardada")
+            } else {
+                const [movedYear, movedMonth] = optimisticTx.transaction_date.split('-').map(Number)
+                toast.success(`✅ Movida a ${MONTHS_ES[movedMonth - 1]} ${movedYear}`, {
+                    description: 'Cambiá el período para verla.',
+                })
+            }
+            const res = await getTransactions(monthNum, yearNum)
             if (res.data) setTransactions(res.data)
         })
     }
@@ -282,7 +303,7 @@ export default function IngresosEgresosClient({
                 return
             }
             toast.success("✅ Operación eliminada")
-            const res = await getTransactions(Number(month), Number(year))
+            const res = await getTransactions(monthNum, yearNum)
             if (res.data) setTransactions(res.data)
         })
     }
@@ -300,7 +321,7 @@ export default function IngresosEgresosClient({
                 return
             }
             toast.success(`✅ Plan de ${totalCuotas ?? ''} cuotas eliminado`)
-            const res = await getTransactions(Number(month), Number(year))
+            const res = await getTransactions(monthNum, yearNum)
             if (res.data) setTransactions(res.data)
         })
     }
@@ -343,9 +364,8 @@ export default function IngresosEgresosClient({
             const { key, direction } = sortConfig
             const dir = direction === 'asc' ? 1 : -1
             if (key === 'fecha') {
-                const da = new Date(a.transaction_date).getTime()
-                const db = new Date(b.transaction_date).getTime()
-                return da < db ? -dir : da > db ? dir : 0
+                // YYYY-MM-DD ordena bien como string: evita parsear a Date por fila
+                return a.transaction_date.localeCompare(b.transaction_date) * dir
             }
             if (key === 'categoria') {
                 const ca = a.category ?? ''
@@ -374,15 +394,6 @@ export default function IngresosEgresosClient({
         return sortConfig.direction === 'asc' ? <ArrowUp className="inline ml-1 h-3 w-3" aria-hidden="true" /> : <ArrowDown className="inline ml-1 h-3 w-3" aria-hidden="true" />
     }
 
-    // Escapa una celda CSV: comillas/comas/saltos de línea, y prefija ' a celdas
-    // que empiezan con = + - @ para que Excel no las ejecute como fórmula.
-    function csvCell(value: string | number): string {
-        let s = String(value)
-        if (/^[=+\-@]/.test(s)) s = `'${s}`
-        if (/[",\n\r]/.test(s)) s = `"${s.replace(/"/g, '""')}"`
-        return s
-    }
-
     function exportToCSV() {
         if (sortedTransactions.length === 0) {
             toast.error("⚠ No hay datos para exportar")
@@ -408,7 +419,9 @@ export default function IngresosEgresosClient({
         const link = document.createElement("a")
         const url = URL.createObjectURL(blob)
         link.setAttribute("href", url)
-        link.setAttribute("download", "operaciones_cuentalimpia.csv")
+        // El archivo lleva el período: exportar varios meses no pisa el anterior
+        // ni deja dudas sobre a qué mes corresponde cada CSV.
+        link.setAttribute("download", `operaciones_cuentalimpia_${year}-${String(monthNum).padStart(2, '0')}.csv`)
         link.style.visibility = "hidden"
         document.body.appendChild(link)
         link.click()
@@ -430,8 +443,8 @@ export default function IngresosEgresosClient({
         return Object.entries(cardGrouped).map(([name, data]) => ({ name, amount: data.amount, color: data.color }))
     }, [transactions, cardById])
 
-    const totalPages = Math.ceil(sortedTransactions.length / itemsPerPage)
-    const paginatedTransactions = sortedTransactions.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
+    const totalPages = Math.ceil(sortedTransactions.length / ITEMS_PER_PAGE)
+    const paginatedTransactions = sortedTransactions.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
 
     return (
         <div className="cl-animate-enter min-h-screen p-4 sm:p-6 lg:p-8">
@@ -522,8 +535,8 @@ export default function IngresosEgresosClient({
             <RecurringBanner
                 recurring={recurring}
                 applied={recurringApplied}
-                month={Number(month)}
-                year={Number(year)}
+                month={monthNum}
+                year={yearNum}
                 onApplied={(appliedRow, txRow) => {
                     setRecurringApplied(prev => [...prev, appliedRow])
                     setTransactions(prev => [txRow, ...prev])
@@ -794,7 +807,7 @@ export default function IngresosEgresosClient({
             {totalPages > 1 && (
                 <div className="mt-4 flex flex-col items-center justify-between gap-4 text-sm text-muted-foreground sm:flex-row">
                     <p>
-                        Mostrando {((currentPage - 1) * itemsPerPage) + 1} a {Math.min(currentPage * itemsPerPage, sortedTransactions.length)} de {sortedTransactions.length} operaciones
+                        Mostrando {((currentPage - 1) * ITEMS_PER_PAGE) + 1} a {Math.min(currentPage * ITEMS_PER_PAGE, sortedTransactions.length)} de {sortedTransactions.length} operaciones
                     </p>
                     <div className="flex gap-2">
                         <Button
@@ -823,7 +836,7 @@ export default function IngresosEgresosClient({
                 onOpenChange={setCsvOpen}
                 categories={[...expenseCategories, ...incomeCategories]}
                 onImported={async () => {
-                    const res = await getTransactions(Number(month), Number(year))
+                    const res = await getTransactions(monthNum, yearNum)
                     if (res.data) setTransactions(res.data)
                 }}
             />
@@ -912,31 +925,38 @@ function RecurringBanner({
 
     if (pending.length === 0) return null
 
-    function handleApplyOne(r: RecurringRow) {
+    // Misma fecha que calcula applyRecurring en el server: el día se clampea al
+    // último del mes visible (un débito el 31 en febrero cae el 28, no en marzo).
+    function buildOptimistic(r: RecurringRow): { tx: TxRow; applied: RecurringAppliedRow } {
         const tempTxId = `temp-tx-${r.id}`
-        const daysInMonth = new Date(year, month, 0).getDate()
-        const day = Math.min(r.day_of_month, daysInMonth)
+        const day = Math.min(r.day_of_month, daysInMonth(year, month))
         const mm = String(month).padStart(2, '0')
         const dd = String(day).padStart(2, '0')
-        const optimisticTx: TxRow = {
-            id: tempTxId,
-            description: r.description,
-            amount: r.amount,
-            category: r.category,
-            transaction_type: r.transaction_type,
-            transaction_date: `${year}-${mm}-${dd}`,
-            card_id: r.card_id,
-            cuota_actual: null,
-            total_cuotas: null,
-            installment_group_id: null,
+        return {
+            tx: {
+                id: tempTxId,
+                description: r.description,
+                amount: r.amount,
+                category: r.category,
+                transaction_type: r.transaction_type,
+                transaction_date: `${year}-${mm}-${dd}`,
+                card_id: r.card_id,
+                cuota_actual: null,
+                total_cuotas: null,
+                installment_group_id: null,
+            },
+            applied: {
+                id: `temp-applied-${r.id}`,
+                recurring_id: r.id,
+                applied_month: month,
+                applied_year: year,
+                transaction_id: tempTxId,
+            },
         }
-        const optimisticApplied: RecurringAppliedRow = {
-            id: `temp-applied-${r.id}`,
-            recurring_id: r.id,
-            applied_month: month,
-            applied_year: year,
-            transaction_id: tempTxId,
-        }
+    }
+
+    function handleApplyOne(r: RecurringRow) {
+        const { tx: optimisticTx, applied: optimisticApplied } = buildOptimistic(r)
         onApplied(optimisticApplied, optimisticTx)
         setLoadingId(r.id)
 
@@ -954,31 +974,8 @@ function RecurringBanner({
     }
 
     function handleApplyAll() {
-        const daysInMonth = new Date(year, month, 0).getDate()
-        const mm = String(month).padStart(2, '0')
         pending.forEach(r => {
-            const day = Math.min(r.day_of_month, daysInMonth)
-            const dd = String(day).padStart(2, '0')
-            const tempTxId = `temp-tx-${r.id}`
-            const tx: TxRow = {
-                id: tempTxId,
-                description: r.description,
-                amount: r.amount,
-                category: r.category,
-                transaction_type: r.transaction_type,
-                transaction_date: `${year}-${mm}-${dd}`,
-                card_id: r.card_id,
-                cuota_actual: null,
-                total_cuotas: null,
-                installment_group_id: null,
-            }
-            const ap: RecurringAppliedRow = {
-                id: `temp-applied-${r.id}`,
-                recurring_id: r.id,
-                applied_month: month,
-                applied_year: year,
-                transaction_id: tempTxId,
-            }
+            const { tx, applied: ap } = buildOptimistic(r)
             onApplied(ap, tx)
         })
         setLoadingAll(true)

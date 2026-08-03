@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 
 import { cn } from '@/lib/utils'
 import { BRAND_PRIMARY_HEX } from '@/lib/theme'
+import { todayLocal } from '@/lib/dates'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -44,10 +45,7 @@ export default function OnboardingClient({ expenseCategories, incomeCategories }
     const [txAmount, setTxAmount] = useState('')
     const [txCategory, setTxCategory] = useState('')
     // Fecha local (no toISOString: en UTC-3 a la noche adelanta al día/mes siguiente)
-    const [txDate, setTxDate] = useState(() => {
-        const d = new Date()
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-    })
+    const [txDate, setTxDate] = useState(todayLocal)
 
     const activeCategories = txType === 'income' ? incomeCategories : expenseCategories
 

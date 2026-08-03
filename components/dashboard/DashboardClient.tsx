@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { getTransactionsByYear } from '@/app/dashboard/actions'
-import { MONTHS_ES } from '@/lib/dates'
+import { MONTHS_ES, isInMonth, yearOptions } from '@/lib/dates'
 
 // recharts pesa ~100KB+ gzip: cargarlo aparte para no bloquear la hidratación del dashboard
 const CategoryChart = dynamic(() => import('@/components/dashboard/CategoryChart'), {
@@ -52,10 +52,9 @@ export default function DashboardClient({
     const [isPending, startTransition] = useTransition()
     const dolarPositive = dolar.variacion >= 0
 
-    const now = new Date()
-    const [selectedMonth, setSelectedMonth] = useState(String(now.getMonth() + 1))
+    const [selectedMonth, setSelectedMonth] = useState(String(new Date().getMonth() + 1))
     const [selectedYear, setSelectedYear] = useState(String(initialYear))
-    const years = Array.from({ length: 5 }, (_, i) => String(now.getFullYear() - 2 + i))
+    const years = useMemo(() => yearOptions(), [])
 
     useEffect(() => {
         if (liveMep <= 0) {
@@ -93,12 +92,9 @@ export default function DashboardClient({
 
     // Agregados memoizados: recorren todas las transacciones del año y alimentan
     // los charts de recharts (identidad estable evita re-renders innecesarios)
-    const filteredMonthTxs = useMemo(() => transactions.filter(t => {
-        if (!t.transaction_date) return false
-        const yyyy = t.transaction_date.substring(0, 4)
-        const mm = t.transaction_date.substring(5, 7)
-        return yyyy === selectedYear && parseInt(mm, 10) === parseInt(selectedMonth, 10)
-    }), [transactions, selectedMonth, selectedYear])
+    const filteredMonthTxs = useMemo(() => transactions.filter(
+        t => t.transaction_date && isInMonth(t.transaction_date, Number(selectedMonth), Number(selectedYear))
+    ), [transactions, selectedMonth, selectedYear])
 
     const monthExpenses = useMemo(() => filteredMonthTxs.filter(t => t.transaction_type === 'expense'), [filteredMonthTxs])
     const monthIncomes = useMemo(() => filteredMonthTxs.filter(t => t.transaction_type === 'income'), [filteredMonthTxs])
@@ -131,12 +127,11 @@ export default function DashboardClient({
     // Monthly aggregation (for all transactions to show evolution)
     const monthlyData = useMemo(() => {
         const monthlyMap = new Map<string, { gastos: number; ingresos: number }>()
-        const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
         transactions.forEach((t) => {
             if (!t.transaction_date) return
             const yyyy = t.transaction_date.substring(0, 4)
             const mm = parseInt(t.transaction_date.substring(5, 7), 10) - 1
-            const key = `${monthNames[mm]} ${yyyy.slice(2)}`
+            const key = `${MONTHS_ES[mm].slice(0, 3)} ${yyyy.slice(2)}`
             const entry = monthlyMap.get(key) ?? { gastos: 0, ingresos: 0 }
             if (t.transaction_type === 'expense') { entry.gastos += t.amount } else { entry.ingresos += t.amount }
             monthlyMap.set(key, entry)
@@ -282,7 +277,7 @@ export default function DashboardClient({
                     <CardHeader>
                         <CardTitle className="text-foreground">Gastos por categoría</CardTitle>
                         <CardDescription>
-                            Distribución del mes actual {showUSD && '(USD MEP)'}
+                            Distribución de {MONTHS_ES[Number(selectedMonth) - 1]} {selectedYear} {showUSD && '(USD MEP)'}
                         </CardDescription>
                     </CardHeader>
                     <CardContent><CategoryChart data={convertedCategoryData} showUSD={showUSD} /></CardContent>
@@ -291,7 +286,7 @@ export default function DashboardClient({
                     <CardHeader>
                         <CardTitle className="text-foreground">Ingresos vs gastos</CardTitle>
                         <CardDescription>
-                            Evolución mensual {showUSD && '(USD MEP)'}
+                            Evolución mes a mes de {selectedYear} {showUSD && '(USD MEP)'}
                         </CardDescription>
                     </CardHeader>
                     <CardContent><MonthlyChart data={convertedMonthlyData} showUSD={showUSD} /></CardContent>
