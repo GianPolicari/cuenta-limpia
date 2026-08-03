@@ -2,24 +2,26 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
+import { monthRange } from '@/lib/dates'
+import { buildInstallments } from '@/lib/installments'
+import { dbError } from '@/lib/db-error'
 
 // ==================== TRANSACTIONS CRUD ====================
 
 export async function getTransactions(month: number, year: number) {
     const supabase = await createClient()
-    const mm = String(month).padStart(2, '0')
-    const lastDay = new Date(year, month, 0).getDate()
-    const startDate = `${year}-${mm}-01`
-    const endDate = `${year}-${mm}-${String(lastDay).padStart(2, '0')}`
+    const { startDate, endDate } = monthRange(year, month)
 
+    // Columnas explícitas: con select('*') viajaban también user_id y created_at,
+    // que la tabla no usa. Coincide con el TxRow del cliente.
     const { data, error } = await supabase
         .from('transactions')
-        .select('*')
+        .select('id, description, amount, category, transaction_type, transaction_date, card_id, cuota_actual, total_cuotas, installment_group_id')
         .gte('transaction_date', startDate)
         .lte('transaction_date', endDate)
         .order('transaction_date', { ascending: false })
 
-    if (error) return { data: null, error: error.message }
+    if (error) return { data: null, error: dbError(error, 'operaciones') }
     return { data, error: null }
 }
 
@@ -44,48 +46,27 @@ export async function addTransaction(formData: FormData) {
     if (isNaN(amount) || amount <= 0) return { error: 'El monto debe ser mayor a 0.' }
 
     if (isInstallment && transaction_type === 'expense' && installmentsCount > 1) {
-        // Redondear cada cuota a 2 decimales y asignar el residuo a la última
-        const base = Math.round((amount / installmentsCount) * 100) / 100;
-        const rowsToInsert = [];
-        const [year, monthDigit, day] = transaction_date.split('-').map(Number);
         // Vincula todas las cuotas del mismo plan para poder eliminarlas juntas
-        const installmentGroupId = crypto.randomUUID();
-
-        for (let i = 0; i < installmentsCount; i++) {
-            const dateObj = new Date(year, monthDigit - 1 + i, day);
-            const y = dateObj.getFullYear();
-            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-            const d = String(dateObj.getDate()).padStart(2, '0');
-            const formattedDate = `${y}-${m}-${d}`;
-
-            const isLast = i === installmentsCount - 1;
-            const installmentAmount = isLast
-                ? Math.round((amount - base * (installmentsCount - 1)) * 100) / 100
-                : base;
-
-            rowsToInsert.push({
-                amount: installmentAmount,
-                transaction_date: formattedDate,
-                description,
-                category: category || null,
-                transaction_type,
-                card_id,
-                cuota_actual: i + 1,
-                total_cuotas: installmentsCount,
-                installment_group_id: installmentGroupId,
-                user_id: user.id,
-            });
-        }
+        const installmentGroupId = crypto.randomUUID()
+        const rowsToInsert = buildInstallments(amount, installmentsCount, transaction_date).map((cuota) => ({
+            ...cuota,
+            description,
+            category: category || null,
+            transaction_type,
+            card_id,
+            installment_group_id: installmentGroupId,
+            user_id: user.id,
+        }))
 
         const { error } = await supabase.from('transactions').insert(rowsToInsert);
-        if (error) return { error: 'Error al guardar cuotas: ' + error.message }
+        if (error) return { error: dbError(error, 'addTransaction:cuotas') }
     } else {
         const { error } = await supabase.from('transactions').insert({
             amount, transaction_date, description,
             category: category || null, transaction_type, card_id,
             user_id: user.id,
         });
-        if (error) return { error: 'Error al guardar: ' + error.message }
+        if (error) return { error: dbError(error, 'addTransaction') }
     }
     // El client de I&E refetchea puntualmente tras cada mutación;
     // revalidar también su ruta duplicaba el trabajo (re-render RSC completo).
@@ -115,7 +96,7 @@ export async function updateTransaction(id: string, formData: FormData) {
         category: category || null, transaction_type, card_id,
     }).eq('id', id)
 
-    if (error) return { error: 'Error al actualizar: ' + error.message }
+    if (error) return { error: dbError(error, 'updateTransaction') }
     revalidatePath('/dashboard')
     return { error: null }
 }
@@ -126,7 +107,7 @@ export async function deleteTransaction(id: string) {
     if (!user) return { error: 'No autenticado' }
 
     const { error } = await supabase.from('transactions').delete().eq('id', id)
-    if (error) return { error: 'Error al eliminar: ' + error.message }
+    if (error) return { error: dbError(error, 'deleteTransaction') }
 
     revalidatePath('/dashboard')
     return { error: null }
@@ -143,7 +124,7 @@ export async function deleteInstallmentGroup(groupId: string) {
         .delete()
         .eq('installment_group_id', groupId)
         .eq('user_id', user.id)
-    if (error) return { error: 'Error al eliminar el plan: ' + error.message }
+    if (error) return { error: dbError(error, 'deleteInstallmentGroup') }
 
     revalidatePath('/dashboard/ingresos-egresos')
     revalidatePath('/dashboard')
@@ -211,7 +192,7 @@ export async function batchInsertTransactions(
     for (let i = 0; i < rows.length; i += CHUNK) {
         const chunk = rows.slice(i, i + CHUNK).map((row) => ({ ...row, user_id: user.id }))
         const { error } = await supabase.from('transactions').insert(chunk)
-        if (error) return { error: error.message, inserted }
+        if (error) return { error: dbError(error, 'batchInsert'), inserted }
         inserted += chunk.length
     }
     revalidatePath('/dashboard')

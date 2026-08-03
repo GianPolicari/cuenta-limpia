@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
 import { BRAND_PRIMARY_HEX } from '@/lib/theme'
+import { dbError } from '@/lib/db-error'
 
 export async function createCard(formData: FormData) {
     const supabase = await createClient()
@@ -25,7 +26,7 @@ export async function createCard(formData: FormData) {
         user_id: user.id,
     }).select('id, name, card_type, color').single()
 
-    if (error) return { error: error.message, card: null }
+    if (error) return { error: dbError(error, 'tarjetas'), card: null }
 
     revalidatePath('/dashboard/tarjetas')
     return { error: null, card: data }
@@ -46,7 +47,7 @@ export async function updateCard(id: string, formData: FormData) {
         .update({ name, card_type, color })
         .eq('id', id)
 
-    if (error) return { error: error.message }
+    if (error) return { error: dbError(error, 'tarjetas') }
 
     revalidatePath('/dashboard/tarjetas')
     return { error: null }
@@ -58,7 +59,7 @@ export async function deleteCard(id: string) {
     if (!user) return { error: 'No autenticado' }
 
     const { error } = await supabase.from('cards').delete().eq('id', id)
-    if (error) return { error: error.message }
+    if (error) return { error: dbError(error, 'tarjetas') }
 
     revalidatePath('/dashboard/tarjetas')
     return { error: null }

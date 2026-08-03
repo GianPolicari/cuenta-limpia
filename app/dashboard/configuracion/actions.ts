@@ -2,13 +2,15 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { daysInMonth } from '@/lib/dates'
+import { dbError } from '@/lib/db-error'
 
 // ==================== CARDS ====================
 
 export async function getCards() {
     const supabase = await createClient()
     const { data, error } = await supabase.from('cards').select('*').order('name')
-    if (error) return { data: null, error: error.message }
+    if (error) return { data: null, error: dbError(error, 'configuracion') }
     return { data, error: null }
 }
 
@@ -51,7 +53,7 @@ export async function seedDefaultCategories() {
 export async function getCategories() {
     const supabase = await createClient()
     const { data, error } = await supabase.from('custom_categories').select('*').order('name')
-    if (error) return { data: null, error: error.message }
+    if (error) return { data: null, error: dbError(error, 'configuracion') }
     return { data, error: null }
 }
 
@@ -66,7 +68,7 @@ export async function addCategory(formData: FormData) {
     if (!name || !type) return { error: 'Nombre y tipo son obligatorios.' }
 
     const { error } = await supabase.from('custom_categories').insert({ name, type, user_id: user.id })
-    if (error) return { error: error.message }
+    if (error) return { error: dbError(error, 'configuracion') }
     revalidatePath('/dashboard/configuracion')
     return { error: null }
 }
@@ -80,7 +82,7 @@ export async function updateCategory(id: string, formData: FormData) {
     const type = formData.get('type') as string
 
     const { error } = await supabase.from('custom_categories').update({ name, type }).eq('id', id)
-    if (error) return { error: error.message }
+    if (error) return { error: dbError(error, 'configuracion') }
     revalidatePath('/dashboard/configuracion')
     return { error: null }
 }
@@ -91,7 +93,7 @@ export async function deleteCategory(id: string) {
     if (!user) return { error: 'No autenticado' }
 
     const { error } = await supabase.from('custom_categories').delete().eq('id', id)
-    if (error) return { error: error.message }
+    if (error) return { error: dbError(error, 'configuracion') }
     revalidatePath('/dashboard/configuracion')
     return { error: null }
 }
@@ -104,7 +106,7 @@ export async function getBudgets() {
         .from('budgets')
         .select('*')
         .order('category_name')
-    if (error) return { data: null, error: error.message }
+    if (error) return { data: null, error: dbError(error, 'configuracion') }
     return { data, error: null }
 }
 
@@ -120,7 +122,7 @@ export async function upsertBudget(categoryName: string, amount: number) {
             { category_name: categoryName, monthly_amount: amount, user_id: user.id },
             { onConflict: 'user_id,category_name' }
         )
-    if (error) return { error: error.message }
+    if (error) return { error: dbError(error, 'configuracion') }
     revalidatePath('/dashboard/configuracion')
     revalidatePath('/dashboard/ingresos-egresos')
     return { error: null }
@@ -135,7 +137,7 @@ export async function deleteBudget(categoryName: string) {
         .from('budgets')
         .delete()
         .eq('category_name', categoryName)
-    if (error) return { error: error.message }
+    if (error) return { error: dbError(error, 'configuracion') }
     revalidatePath('/dashboard/configuracion')
     revalidatePath('/dashboard/ingresos-egresos')
     return { error: null }
@@ -149,7 +151,7 @@ export async function getRecurringTransactions() {
         .from('recurring_transactions')
         .select('*, cards(name)')
         .order('description')
-    if (error) return { data: null, error: error.message }
+    if (error) return { data: null, error: dbError(error, 'configuracion') }
     return { data, error: null }
 }
 
@@ -170,8 +172,10 @@ export async function addRecurring(formData: FormData) {
         return { error: 'Completá todos los campos obligatorios.' }
     }
     if (isNaN(amount) || amount <= 0) return { error: 'El monto debe ser mayor a 0.' }
-    if (isNaN(day_of_month) || day_of_month < 1 || day_of_month > 31) {
-        return { error: 'El día del mes debe estar entre 1 y 31.' }
+    // 1–28 igual que el form y el CHECK de la tabla: con 1–31 acá, un día 30
+    // pasaba la validación y devolvía el error crudo de Postgres en pantalla.
+    if (isNaN(day_of_month) || day_of_month < 1 || day_of_month > 28) {
+        return { error: 'El día del mes debe estar entre 1 y 28.' }
     }
 
     const { error } = await supabase.from('recurring_transactions').insert({
@@ -184,7 +188,7 @@ export async function addRecurring(formData: FormData) {
         is_active,
         user_id: user.id,
     })
-    if (error) return { error: error.message }
+    if (error) return { error: dbError(error, 'configuracion') }
     revalidatePath('/dashboard/configuracion')
     revalidatePath('/dashboard/ingresos-egresos')
     return { error: null }
@@ -207,8 +211,10 @@ export async function updateRecurring(id: string, formData: FormData) {
         return { error: 'Completá todos los campos obligatorios.' }
     }
     if (isNaN(amount) || amount <= 0) return { error: 'El monto debe ser mayor a 0.' }
-    if (isNaN(day_of_month) || day_of_month < 1 || day_of_month > 31) {
-        return { error: 'El día del mes debe estar entre 1 y 31.' }
+    // 1–28 igual que el form y el CHECK de la tabla: con 1–31 acá, un día 30
+    // pasaba la validación y devolvía el error crudo de Postgres en pantalla.
+    if (isNaN(day_of_month) || day_of_month < 1 || day_of_month > 28) {
+        return { error: 'El día del mes debe estar entre 1 y 28.' }
     }
 
     const { error } = await supabase
@@ -223,7 +229,7 @@ export async function updateRecurring(id: string, formData: FormData) {
             is_active,
         })
         .eq('id', id)
-    if (error) return { error: error.message }
+    if (error) return { error: dbError(error, 'configuracion') }
     revalidatePath('/dashboard/configuracion')
     revalidatePath('/dashboard/ingresos-egresos')
     return { error: null }
@@ -235,7 +241,7 @@ export async function deleteRecurring(id: string) {
     if (!user) return { error: 'No autenticado' }
 
     const { error } = await supabase.from('recurring_transactions').delete().eq('id', id)
-    if (error) return { error: error.message }
+    if (error) return { error: dbError(error, 'configuracion') }
     revalidatePath('/dashboard/configuracion')
     revalidatePath('/dashboard/ingresos-egresos')
     return { error: null }
@@ -248,45 +254,73 @@ export async function getRecurringApplied(month: number, year: number) {
         .select('*')
         .eq('applied_month', month)
         .eq('applied_year', year)
-    if (error) return { data: null, error: error.message }
+    if (error) return { data: null, error: dbError(error, 'configuracion') }
     return { data, error: null }
 }
 
-export async function applyRecurring(recurringId: string, month: number, year: number) {
+type RecurringRow = {
+    id: string
+    description: string
+    amount: number
+    transaction_type: string
+    category: string | null
+    card_id: string | null
+    day_of_month: number
+}
+
+// Forma única de resultado: con un `transaction_id` opcional, el cliente no podía
+// estrecharlo por `if (result.error)` — un string vacío también es falsy.
+type ApplyResult = { error: string | null; transaction_id: string | null }
+
+export async function applyRecurring(recurringId: string, month: number, year: number): Promise<ApplyResult> {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return { error: 'No autenticado' }
+    if (!user) return { error: 'No autenticado', transaction_id: null }
 
     // Obtener la recurrente
     const { data: rec, error: recError } = await supabase
         .from('recurring_transactions')
-        .select('*')
+        .select('id, description, amount, transaction_type, category, card_id, day_of_month')
         .eq('id', recurringId)
         .single()
-    if (recError || !rec) return { error: recError?.message ?? 'Recurrente no encontrada.' }
+    if (recError || !rec) return { error: 'Recurrente no encontrada.', transaction_id: null }
 
+    const result = await applyOne(supabase, user.id, rec, month, year)
+    if (!result.error) revalidatePath('/dashboard')
+    return result
+}
+
+// Aplica una recurrente ya cargada, con el cliente y el usuario resueltos afuera.
+// Separarlo permite que "Aplicar todas" pague una sola vez el getUser() y una
+// sola lectura de recurrentes, en vez de repetirlas por cada ítem.
+async function applyOne(
+    supabase: Awaited<ReturnType<typeof createClient>>,
+    userId: string,
+    rec: RecurringRow,
+    month: number,
+    year: number
+): Promise<ApplyResult> {
     // Registrar como aplicada PRIMERO: el unique(recurring_id, applied_month, applied_year)
     // actúa como lock y evita duplicar la transacción ante doble click o retry.
     const { data: applied, error: appliedError } = await supabase
         .from('recurring_applied')
         .insert({
-            recurring_id: recurringId,
+            recurring_id: rec.id,
             applied_month: month,
             applied_year: year,
-            user_id: user.id,
+            user_id: userId,
         })
         .select('id')
         .single()
     if (appliedError) {
         if (appliedError.code === '23505') {
-            return { error: 'Esta recurrente ya fue aplicada este mes.' }
+            return { error: 'Esta recurrente ya fue aplicada este mes.', transaction_id: null }
         }
-        return { error: appliedError.message }
+        return { error: dbError(appliedError, 'applyRecurring'), transaction_id: null }
     }
 
     // Calcular la fecha: si el día no existe en ese mes, usar el último día del mes
-    const daysInMonth = new Date(year, month, 0).getDate()
-    const day = Math.min(rec.day_of_month, daysInMonth)
+    const day = Math.min(rec.day_of_month, daysInMonth(year, month))
     const mm = String(month).padStart(2, '0')
     const dd = String(day).padStart(2, '0')
     const transaction_date = `${year}-${mm}-${dd}`
@@ -301,14 +335,14 @@ export async function applyRecurring(recurringId: string, month: number, year: n
             category: rec.category,
             card_id: rec.card_id,
             transaction_date,
-            user_id: user.id,
+            user_id: userId,
         })
         .select('id')
         .single()
     if (txError) {
         // Liberar el lock para que el usuario pueda reintentar
         await supabase.from('recurring_applied').delete().eq('id', applied.id)
-        return { error: txError.message }
+        return { error: dbError(txError, 'applyRecurring'), transaction_id: null }
     }
 
     await supabase
@@ -316,7 +350,6 @@ export async function applyRecurring(recurringId: string, month: number, year: n
         .update({ transaction_id: tx.id })
         .eq('id', applied.id)
 
-    revalidatePath('/dashboard')
     return { error: null, transaction_id: tx.id }
 }
 
@@ -325,14 +358,33 @@ export async function applyAllPendingRecurring(
     month: number,
     year: number
 ) {
+    if (pendingIds.length === 0) return { error: null, results: [], failedIds: [] }
+
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { error: 'No autenticado', results: [], failedIds: pendingIds }
+
+    // Una sola lectura para todo el lote: antes cada ítem repetía getUser() y su
+    // propio select, así que aplicar 8 recurrentes eran 8 viajes de más.
+    const { data: recs, error: recsError } = await supabase
+        .from('recurring_transactions')
+        .select('id, description, amount, transaction_type, category, card_id, day_of_month')
+        .in('id', pendingIds)
+    if (recsError) return { error: dbError(recsError, 'applyAll'), results: [], failedIds: pendingIds }
+
+    const recById = new Map((recs ?? []).map((r) => [r.id, r]))
+
     // Resultados por ítem: el cliente revierte solo las que fallaron
     const results = await Promise.all(
         pendingIds.map(async (id) => {
-            const res = await applyRecurring(id, month, year)
+            const rec = recById.get(id)
+            if (!rec) return { id, error: 'Recurrente no encontrada.', transaction_id: null }
+            const res = await applyOne(supabase, user.id, rec, month, year)
             return { id, error: res.error, transaction_id: res.transaction_id ?? null }
         })
     )
     const failedIds = results.filter((r) => r.error).map((r) => r.id)
+    if (failedIds.length < pendingIds.length) revalidatePath('/dashboard')
     return {
         error: failedIds.length > 0 ? `${failedIds.length} recurrente(s) no pudieron aplicarse.` : null,
         results,

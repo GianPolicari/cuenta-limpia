@@ -2,6 +2,7 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { dbError } from '@/lib/db-error'
 
 export async function getSavingsGoals() {
     const supabase = await createClient()
@@ -9,7 +10,7 @@ export async function getSavingsGoals() {
         .from('savings_goals')
         .select('*')
         .order('created_at', { ascending: true })
-    if (error) return { data: null, error: error.message }
+    if (error) return { data: null, error: dbError(error, 'metas') }
     return { data, error: null }
 }
 
@@ -32,7 +33,7 @@ export async function addSavingsGoal(formData: FormData) {
         .select('*')
         .single()
 
-    if (error) return { error: error.message, goal: null }
+    if (error) return { error: dbError(error, 'metas'), goal: null }
 
     revalidatePath('/dashboard/metas')
     return { error: null, goal: data }
@@ -56,7 +57,7 @@ export async function updateSavingsGoal(id: string, formData: FormData) {
         .update({ name, target_amount, deadline })
         .eq('id', id)
 
-    if (error) return { error: error.message }
+    if (error) return { error: dbError(error, 'metas') }
 
     revalidatePath('/dashboard/metas')
     return { error: null }
@@ -72,7 +73,7 @@ export async function deleteSavingsGoal(id: string) {
         .delete()
         .eq('id', id)
 
-    if (error) return { error: error.message }
+    if (error) return { error: dbError(error, 'metas') }
 
     revalidatePath('/dashboard/metas')
     return { error: null }
@@ -90,7 +91,7 @@ export async function contributeToGoal(id: string, amount: number) {
         .rpc('contribute_to_goal', { goal_id: id, contribution: amount })
         .single()
 
-    if (error) return { error: error.message }
+    if (error) return { error: dbError(error, 'metas') }
     if (!data) return { error: 'Meta no encontrada.' }
 
     revalidatePath('/dashboard/metas')
