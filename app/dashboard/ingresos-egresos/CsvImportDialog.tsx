@@ -23,6 +23,9 @@ interface CsvImportDialogProps {
 }
 
 const DEFAULT_MAPPING: ColMapping = { fecha: 0, descripcion: 1, monto: 2, tipo: 3 }
+// 2 MB son ~20k operaciones: de sobra para un resumen bancario, y por debajo del
+// límite de payload de las server actions.
+const MAX_CSV_BYTES = 2 * 1024 * 1024
 
 export function CsvImportDialog({ open, onOpenChange, categories, onImported }: CsvImportDialogProps) {
     const [view, setView] = useState<'upload' | 'mapping' | 'preview'>('upload')
@@ -48,6 +51,12 @@ export function CsvImportDialog({ open, onOpenChange, categories, onImported }: 
     /* eslint-enable react-hooks/set-state-in-effect */
 
     function handleFileRead(file: File) {
+        // Sin tope, un archivo grande cuelga la pestaña antes de que el servidor
+        // llegue a rechazarlo por tamaño de payload.
+        if (file.size > MAX_CSV_BYTES) {
+            toast.error('⚠ El archivo es muy grande. El máximo es 2 MB.')
+            return
+        }
         const reader = new FileReader()
         reader.onload = (e) => {
             const text = e.target?.result as string

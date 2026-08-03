@@ -35,9 +35,7 @@ export async function proxy(request: NextRequest) {
 
     // Secure by default: solo estas rutas son públicas, el resto requiere sesión
     const publicRoutes = ['/', '/login', '/register', '/olvide-password', '/reset-password']
-    // /api/unsubscribe se abre desde clientes de mail sin sesión; valida su propio token HMAC
     const isPublic = publicRoutes.includes(request.nextUrl.pathname)
-        || request.nextUrl.pathname === '/api/unsubscribe'
 
     if (!user && !isPublic) {
         const url = request.nextUrl.clone()

@@ -12,8 +12,8 @@ export async function signup(formData: FormData) {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         redirect('/register?error=Ingresá+un+email+válido.')
     }
-    if (!password || password.length < 6) {
-        redirect('/register?error=La+contraseña+debe+tener+al+menos+6+caracteres.')
+    if (!password || password.length < 8) {
+        redirect('/register?error=La+contraseña+debe+tener+al+menos+8+caracteres.')
     }
 
     const { error } = await supabase.auth.signUp({ email, password })

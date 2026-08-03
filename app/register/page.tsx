@@ -63,9 +63,10 @@ export default async function RegisterPage({
                                 type="password"
                                 placeholder="••••••••"
                                 required
-                                minLength={6}
+                                minLength={8}
                                 aria-describedby={error ? 'form-error' : undefined}
                             />
+                            <p className="text-xs text-muted-foreground">Mínimo 8 caracteres.</p>
                         </div>
 
                         <div className="flex flex-col gap-3 pt-2">

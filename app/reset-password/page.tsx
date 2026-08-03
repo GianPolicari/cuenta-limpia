@@ -17,17 +17,25 @@ export default function ResetPasswordPage() {
     const router = useRouter()
     const supabase = createClient()
 
-    // Solo permitir el cambio si hay una sesión de recovery válida (link del email)
+    // Solo se habilita con una sesión de RECOVERY (la que crea el link del email).
+    // Antes alcanzaba con cualquier sesión activa: quien tomara prestada una sesión
+    // podía cambiar la contraseña sin conocer la anterior y quedarse con la cuenta.
     useEffect(() => {
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-            if (event === 'PASSWORD_RECOVERY' || session) {
+        let recovery = false
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+            if (event === 'PASSWORD_RECOVERY') {
+                recovery = true
                 setStatus('ready')
             }
         })
-        supabase.auth.getSession().then(({ data: { session } }) => {
-            setStatus((prev) => (session ? 'ready' : prev === 'ready' ? 'ready' : 'invalid'))
-        })
-        return () => subscription.unsubscribe()
+        // El evento llega al procesar el hash del link; si no llegó, no hay recovery.
+        const timer = setTimeout(() => {
+            if (!recovery) setStatus((prev) => (prev === 'ready' ? 'ready' : 'invalid'))
+        }, 1500)
+        return () => {
+            clearTimeout(timer)
+            subscription.unsubscribe()
+        }
     }, [supabase])
 
     const handleUpdatePassword = async (e: React.FormEvent) => {
@@ -38,8 +46,8 @@ export default function ResetPasswordPage() {
             return
         }
 
-        if (!newPassword || newPassword.length < 6) {
-            toast.error('⚠ La contraseña debe tener al menos 6 caracteres.')
+        if (!newPassword || newPassword.length < 8) {
+            toast.error('⚠ La contraseña debe tener al menos 8 caracteres.')
             return
         }
 
@@ -110,9 +118,10 @@ export default function ResetPasswordPage() {
                                     required
                                     value={newPassword}
                                     onChange={(e) => setNewPassword(e.target.value)}
-                                    minLength={6}
+                                    minLength={8}
                                     disabled={isLoading || status === 'checking'}
                                 />
+                                <p className="text-xs text-muted-foreground">Mínimo 8 caracteres.</p>
                             </div>
 
                             <div className="flex flex-col gap-3 pt-2">
