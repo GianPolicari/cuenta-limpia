@@ -220,7 +220,7 @@ export type Database = {
           installment_group_id: string | null
           total_cuotas: number | null
           transaction_date: string
-          transaction_type: string | null
+          transaction_type: string
           user_id: string
         }
         Insert: {
@@ -234,7 +234,7 @@ export type Database = {
           installment_group_id?: string | null
           total_cuotas?: number | null
           transaction_date: string
-          transaction_type?: string | null
+          transaction_type: string
           user_id?: string
         }
         Update: {
@@ -248,7 +248,7 @@ export type Database = {
           installment_group_id?: string | null
           total_cuotas?: number | null
           transaction_date?: string
-          transaction_type?: string | null
+          transaction_type?: string
           user_id?: string
         }
         Relationships: [
