@@ -10,15 +10,16 @@ type NavItem = {
     href: string
     label: string
     icon: React.ElementType
-    mobileHidden?: boolean
+    /** Texto corto para la barra inferior, donde cada ítem tiene ~64px */
+    mobileLabel?: string
 }
 
 export const navItems: NavItem[] = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { href: '/dashboard/ingresos-egresos', label: 'Ingresos & Egresos', icon: ArrowLeftRight },
+    { href: '/dashboard/ingresos-egresos', label: 'Ingresos & Egresos', mobileLabel: 'Operaciones', icon: ArrowLeftRight },
     { href: '/dashboard/metas', label: 'Metas', icon: Target },
     { href: '/dashboard/tarjetas', label: 'Tarjetas', icon: CreditCard },
-    { href: '/dashboard/configuracion', label: 'Configuración', icon: Settings, mobileHidden: true },
+    { href: '/dashboard/configuracion', label: 'Configuración', mobileLabel: 'Ajustes', icon: Settings },
 ]
 
 export function DashboardNav({ variant = 'sidebar' }: { variant?: 'sidebar' | 'bottom' }) {
@@ -27,10 +28,9 @@ export function DashboardNav({ variant = 'sidebar' }: { variant?: 'sidebar' | 'b
         href === '/dashboard' ? pathname === href : pathname.startsWith(href)
 
     if (variant === 'bottom') {
-        const mobileItems = navItems.filter(item => !item.mobileHidden)
         return (
             <nav className="fixed inset-x-0 bottom-0 z-50 flex border-t border-border bg-card lg:hidden">
-                {mobileItems.map((item) => (
+                {navItems.map((item) => (
                     <Link
                         key={item.href}
                         href={item.href}
@@ -41,7 +41,7 @@ export function DashboardNav({ variant = 'sidebar' }: { variant?: 'sidebar' | 'b
                         )}
                     >
                         <item.icon className="h-5 w-5" aria-hidden="true" />
-                        <span className="text-xs leading-none">{item.label}</span>
+                        <span className="text-[11px] leading-none">{item.mobileLabel ?? item.label}</span>
                     </Link>
                 ))}
             </nav>

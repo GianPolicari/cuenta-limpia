@@ -11,17 +11,28 @@ export function formatDate(d: string) {
     return new Date(d + 'T00:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-// Fecha de hoy en horario LOCAL como YYYY-MM-DD.
-// No usar toISOString(): devuelve UTC y a la noche (AR = UTC-3) adelanta el día,
-// corriendo cargas de fin de mes al mes siguiente.
-export function todayLocal() {
-    const d = new Date()
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+// Fecha de hoy en Argentina como YYYY-MM-DD, igual en el servidor y en el navegador.
+// La zona va explícita: el servidor de Vercel corre en UTC (AR = UTC-3), así que
+// getMonth()/getFullYear() adelantaban el mes desde las 21 h del último día.
+const AR_DATE = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+})
+
+export function todayLocal(now: Date = new Date()) {
+    const parts = Object.fromEntries(AR_DATE.formatToParts(now).map((p) => [p.type, p.value]))
+    return `${parts.year}-${parts.month}-${parts.day}`
+}
+
+// Mes (1-indexed) y año actuales en Argentina: el período inicial de cada pantalla.
+export function currentPeriod(now: Date = new Date()) {
+    const [year, month] = todayLocal(now).split('-').map(Number)
+    return { month, year }
 }
 
 // Años seleccionables en los filtros: dos atrás y dos adelante del actual.
 export function yearOptions() {
-    const current = new Date().getFullYear()
+    const current = currentPeriod().year
     return Array.from({ length: 5 }, (_, i) => String(current - 2 + i))
 }
 
