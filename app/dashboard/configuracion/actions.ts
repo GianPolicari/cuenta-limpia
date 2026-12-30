@@ -81,8 +81,14 @@ export async function updateCategory(id: string, formData: FormData) {
     const name = formData.get('name') as string
     const type = formData.get('type') as string
 
+    if (!name || !type) return { error: 'Nombre y tipo son obligatorios.' }
+
+    // El trigger propagar_renombre_categoria actualiza operaciones, recurrentes y presupuesto
     const { error } = await supabase.from('custom_categories').update({ name, type }).eq('id', id)
+    if (error?.code === '23505') return { error: 'Ya hay un presupuesto con ese nombre. Eliminá uno de los dos y probá de nuevo.' }
     if (error) return { error: dbError(error, 'configuracion') }
+    revalidatePath('/dashboard')
+    revalidatePath('/dashboard/ingresos-egresos')
     revalidatePath('/dashboard/configuracion')
     return { error: null }
 }

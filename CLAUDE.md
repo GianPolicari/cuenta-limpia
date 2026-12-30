@@ -57,6 +57,7 @@ Next.js 16 App Router · React 19 · Supabase (PostgreSQL + RLS) · Tailwind v4 
 - CHECKs activos: montos > 0, `transaction_type in ('income','expense')`, coherencia de cuotas, largos de texto, `cards.color` hex
 - `recurring_transactions.day_of_month` está acotado a **1–28** (form, action y CHECK tienen que decir lo mismo)
 - `unique(recurring_id, applied_month, applied_year)` en `recurring_applied` actúa como lock anti-duplicado
+- Trigger `propagar_renombre_categoria`: la categoría es texto en `transactions`, `recurring_transactions` y `budgets`; renombrarla en `custom_categories` las actualiza en la misma transacción
 - `contribute_to_goal` es SECURITY INVOKER con `search_path = ''` y EXECUTE solo para `authenticated`
 
 ## Seguridad
