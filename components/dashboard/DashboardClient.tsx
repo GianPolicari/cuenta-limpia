@@ -35,13 +35,15 @@ type TxRow = {
 }
 
 interface DashboardClientProps {
-    dolar: { venta: number; compra: number; variacion: number }
+    dolar: { venta: number; compra: number; variacion: number | null }
+    initialMonth: number
     initialYear: number
     transactions: TxRow[]
 }
 
 export default function DashboardClient({
     dolar,
+    initialMonth,
     initialYear,
     transactions: initialTransactions,
 }: DashboardClientProps) {
@@ -50,9 +52,8 @@ export default function DashboardClient({
     const [mepEstimated, setMepEstimated] = useState(false)
     const [transactions, setTransactions] = useState<TxRow[]>(initialTransactions)
     const [isPending, startTransition] = useTransition()
-    const dolarPositive = dolar.variacion >= 0
 
-    const [selectedMonth, setSelectedMonth] = useState(String(new Date().getMonth() + 1))
+    const [selectedMonth, setSelectedMonth] = useState(String(initialMonth))
     const [selectedYear, setSelectedYear] = useState(String(initialYear))
     const years = useMemo(() => yearOptions(), [])
 
@@ -237,11 +238,13 @@ export default function DashboardClient({
                                 <span className="text-lg font-bold tabular-nums text-foreground">
                                     ${liveMep.toLocaleString('es-AR')}
                                 </span>
-                                <Badge variant={dolarPositive ? 'income' : 'expense'}>
-                                    {dolarPositive ? <ArrowUpRight aria-hidden="true" /> : <ArrowDownRight aria-hidden="true" />}
-                                    <span className="sr-only">{dolarPositive ? 'Subió' : 'Bajó'}</span>
-                                    {Math.abs(dolar.variacion).toFixed(2)}%
-                                </Badge>
+                                {dolar.variacion !== null && (
+                                    <Badge variant={dolar.variacion >= 0 ? 'income' : 'expense'}>
+                                        {dolar.variacion >= 0 ? <ArrowUpRight aria-hidden="true" /> : <ArrowDownRight aria-hidden="true" />}
+                                        <span className="sr-only">{dolar.variacion >= 0 ? 'Subió' : 'Bajó'}</span>
+                                        {Math.abs(dolar.variacion).toFixed(2)}%
+                                    </Badge>
+                                )}
                             </div>
                         </div>
                     </div>

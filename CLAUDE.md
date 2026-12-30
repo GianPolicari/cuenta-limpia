@@ -23,10 +23,11 @@ Next.js 16 App Router · React 19 · Supabase (PostgreSQL + RLS) · Tailwind v4 
 - Usar siempre los helpers de `lib/dates.ts`; no hacer aritmética de fechas a mano
 - `new Date(y, m + i, d)` **desborda** (31/01 +1 mes → 03/03): usar `addMonthsClamped`
 - Las filas optimistas se filtran con `isInMonth` antes de entrar al estado
-- Fechas como `YYYY-MM-DD` en horario local (`todayLocal`), nunca `toISOString()`
+- Fechas como `YYYY-MM-DD` en hora argentina (`todayLocal`), nunca `toISOString()`
+- Mes/año actual siempre con `currentPeriod()`: el servidor corre en UTC y `new Date().getMonth()` adelanta el mes desde las 21 h
 
 ## lib/ — módulos compartidos
-- `dates.ts` — `MONTHS_ES`, `formatDate`, `todayLocal`, `daysInMonth`, `monthRange`, `isInMonth`, `addMonthsClamped`, `yearOptions`
+- `dates.ts` — `MONTHS_ES`, `formatDate`, `todayLocal`, `currentPeriod`, `daysInMonth`, `monthRange`, `isInMonth`, `addMonthsClamped`, `yearOptions`
 - `installments.ts` — `buildInstallments`: única fuente del cálculo de cuotas (la usan la server action y la UI optimista)
 - `db-error.ts` — `dbError`: mapea códigos de Postgres a mensajes en voseo
 - `format.ts` — `formatARS`, `formatMoney`, `formatCuota`
@@ -67,10 +68,10 @@ Next.js 16 App Router · React 19 · Supabase (PostgreSQL + RLS) · Tailwind v4 
 - Pendientes de config en el dashboard de Supabase: activar leaked password protection y revisar la allow-list de Redirect URLs
 
 ## Rutas
-- `/` landing · `/login` `/register` `/olvide-password` `/reset-password`
+- `/` redirige a `/dashboard` (no hay landing) · `/login` `/register` `/olvide-password` `/reset-password`
 - `/onboarding` — wizard 3 pasos (fuera del DashboardLayout, route group)
 - `/dashboard` · `/dashboard/ingresos-egresos` · `/dashboard/tarjetas` · `/dashboard/metas` · `/dashboard/configuracion`
 
 ## Nav
 - Sidebar desktop: 5 ítems
-- Bottom nav mobile: 4 ítems (Configuración oculta con `mobileHidden: true`)
+- Bottom nav mobile: los mismos 5 ítems, con `mobileLabel` para los nombres largos ("Operaciones", "Ajustes")
