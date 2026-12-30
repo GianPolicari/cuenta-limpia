@@ -11,6 +11,7 @@ Next.js 16 App Router · React 19 · Supabase (PostgreSQL + RLS) · Tailwind v4 
 - Solo se usa la **anon key** (no hay service_role en el código): RLS es el único límite real
 
 ## Convenciones de código
+- **Antes de escribir código de Next.js, leer la guía correspondiente en `node_modules/next/dist/docs/`** (App Router en `01-app/`): es la documentación de la versión instalada. Si la carpeta no existe, correr `npm install`
 - UI optimista: guardar prev → actualizar estado → llamar action → revertir si error → toast (sonner)
 - Server actions en `actions.ts` dentro de cada carpeta de ruta
 - Tipos en `types/` o inline si son simples
