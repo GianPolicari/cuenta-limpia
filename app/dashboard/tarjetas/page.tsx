@@ -1,12 +1,12 @@
 import { createClient } from '@/utils/supabase/server'
 import TarjetasClient from './TarjetasClient'
-import { monthRange } from '@/lib/dates'
+import { currentPeriod, monthRange } from '@/lib/dates'
 
 export default async function TarjetasPage() {
     const supabase = await createClient()
 
-    const today = new Date()
-    const { startDate, endDate } = monthRange(today.getFullYear(), today.getMonth() + 1)
+    const { month, year } = currentPeriod()
+    const { startDate, endDate } = monthRange(year, month)
 
     const [cardsRes, cuotasRes] = await Promise.all([
         supabase.from('cards').select('id, name, card_type, color').order('name'),

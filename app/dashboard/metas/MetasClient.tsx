@@ -13,7 +13,7 @@ import { Amount } from '@/components/ui/amount'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/empty-state'
 import { cn } from '@/lib/utils'
-import { formatDate } from '@/lib/dates'
+import { formatDate, todayLocal } from '@/lib/dates'
 import { Target, Plus, Pencil, Trash2, Loader2, PiggyBank } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -43,8 +43,7 @@ interface Props {
 
 function calcDaysLeft(deadline: string | null): number | null {
     if (!deadline) return null
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
+    const today = new Date(todayLocal() + 'T00:00:00')
     const dl = new Date(deadline + 'T00:00:00')
     return Math.ceil((dl.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
 }

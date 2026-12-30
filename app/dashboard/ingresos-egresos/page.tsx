@@ -1,11 +1,10 @@
 import IngresosEgresosClient from './IngresosEgresosClient'
 import { getTransactions, getCards } from './actions'
+import { currentPeriod } from '@/lib/dates'
 import { seedDefaultCategories, getCategories, getBudgets, getRecurringTransactions, getRecurringApplied } from '@/app/dashboard/configuracion/actions'
 
 export default async function IngresosEgresosPage() {
-    const now = new Date()
-    const month = now.getMonth() + 1
-    const year = now.getFullYear()
+    const { month, year } = currentPeriod()
 
     // El seed solo inserta algo la primera vez en la vida del usuario (onboarding
     // ya lo corre); no bloquea a las demás queries.
