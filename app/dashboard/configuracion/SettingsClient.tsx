@@ -322,6 +322,11 @@ function CategoriasTab({
                 toast.error("⚠ No pudimos guardar los cambios. Probá de nuevo.", { description: result.error })
                 return
             }
+            // El trigger de la base ya renombró el presupuesto: reflejarlo en el estado local
+            const newName = formData.get('name') as string
+            if (editCat.type === 'expense') {
+                setBudgets((prev) => prev.map((b) => b.category_name === editCat.name ? { ...b, category_name: newName } : b))
+            }
             setError(null); setEditCat(null);
             toast.success("✅ Categoría actualizada")        })
     }
